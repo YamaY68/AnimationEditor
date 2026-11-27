@@ -165,7 +165,7 @@ void Application::HandleShortcuts(void)
 		int midBone = -1;
 		if (TwoBoneIK::FindChain(skeleton_, bone, rootBone, midBone))
 		{
-			ikPins_.Toggle(bone, worldMatrices_);
+			ikPins_.Toggle(bone, posePlayer_.GetWorldMatrices());
 		}
 	}
 
@@ -183,7 +183,7 @@ void Application::HandleShortcuts(void)
 	{
 		//戻した操作のクリップに切り替え、ポーズを計算し直す
 		state_.currentClipIndex = clipIndex;
-		poseDirty_ = true;
+		posePlayer_.MarkDirty();
 	}
 }
 
@@ -226,7 +226,8 @@ bool Application::UpdateUI(float deltaTime)
 
 	//インスペクター(モデルが無いときは編集するものが無いので出さない)
 	if (!skeletonLoaded_) return false;
-	const InspectorResult inspector = inspectorView_.Draw(skeleton_, finalPose_, state_);
+	Pose& pose = posePlayer_.GetPose();	//表示している姿勢(インスペクター・ギズモ・IKで書き換える)
+	const InspectorResult inspector = inspectorView_.Draw(skeleton_, pose, state_);
 	bool poseEdited = inspector.poseEdited;
 	bool keyEdited = inspector.keyEdited;
 
@@ -236,11 +237,11 @@ bool Application::UpdateUI(float deltaTime)
 	//ピンにポールが固a定されていれば、ギズモもその位置を使う
 	const IKPin* gizmoPin = ikPins_.Find(gizmoBone);
 	const DirectX::XMFLOAT3* pinnedPole = (gizmoPin != nullptr && gizmoPin->hasPole) ? &gizmoPin->polePosition : nullptr;
-	const std::vector<int> gizmoEdited = boneGizmo_.Draw(skeleton_, worldMatrices_, finalPose_, gizmoBone, pinnedPole);
+	const std::vector<int> gizmoEdited = boneGizmo_.Draw(skeleton_, posePlayer_.GetWorldMatrices(), pose, gizmoBone, pinnedPole);
 	for (int bone : gizmoEdited)
 	{
 		poseEdited = true;
-		if (PoseEdit::OnPoseChanged(finalPose_[bone], bone, skeleton_, state_))
+		if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton_, state_))
 		{
 			keyEdited = true;
 		}
@@ -264,9 +265,9 @@ bool Application::UpdateUI(float deltaTime)
 	//姿勢をいじったら、ピン留めした先端がその場に残るように解き直す
 	if (poseEdited && !ikPins_.IsEmpty())
 	{
-		for (int bone : ikPins_.Apply(skeleton_, finalPose_))
+		for (int bone : ikPins_.Apply(skeleton_, pose))
 		{
-			if (PoseEdit::OnPoseChanged(finalPose_[bone], bone, skeleton_, state_))
+			if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton_, state_))
 			{
 				keyEdited = true;
 			}
@@ -301,60 +302,18 @@ void Application::EnsureClipLoaded(int clipIndex)
 	}
 	//失敗しても読み込み済みにする(毎フレーム読み込みを試して重くならないように)
 	clip.isLoaded_ = true;
-	poseDirty_ = true;
+	posePlayer_.MarkDirty();
 }
 
 void Application::UpdatePose(bool forceResample)
 {
-	if (const AnimationClip* clip = state_.GetActiveClip())
-	{
-		//ポーズを決める条件
-		const SampleInputs inputs = {
-			state_.currentClipIndex,
-			state_.playback.time,
-			state_.blend.enabled,
-			state_.blend.targetClipIndex,
-			state_.blend.weight };
+	//姿勢を求める(計算し直すかの判定も含めて PosePlayer に任せる)
+	posePlayer_.Update(skeleton_, state_, forceResample);
 
-		//条件が変わったときだけ計算し直す
-		//(何も変わっていないのに毎フレーム計算し直すと、オートキーOFFでいじった姿勢が元に戻ってしまう)
-		const bool needResample = forceResample || poseDirty_ || state_.playback.isPlaying
-			|| !(inputs == lastSampleInputs_);
-		if (needResample)
-		{
-			SampleAnimation(*clip);
-			lastSampleInputs_ = inputs;
-			poseDirty_ = false;
-		}
-	}
-
-	//ポーズ → 各ボーンのワールド行列 → 頂点の変形
-	skeleton_.ComputeWorldMatrices(finalPose_, worldMatrices_);
+	//姿勢に合わせて頂点を変形する
 	if (meshLoaded_)
 	{
-		meshModel_.UpdateSkinning(skeleton_, worldMatrices_);
-	}
-}
-
-void Application::SampleAnimation(const AnimationClip& clip)
-{
-	const float time = state_.playback.time;
-
-	//今のクリップのポーズ(キーの無いボーンはバインドポーズのまま)
-	currentPose_ = skeleton_.CreateBindPose();
-	clip.Sample(time, skeleton_, currentPose_);
-
-	//ブレンドが有効なら、ブレンド先のポーズと混ぜる
-	const BlendState& blend = state_.blend;
-	if (blend.enabled && state_.IsValidClipIndex(blend.targetClipIndex))
-	{
-		targetPose_ = skeleton_.CreateBindPose();
-		state_.clips[blend.targetClipIndex].Sample(time, skeleton_, targetPose_);
-		PoseBlender::Blend(currentPose_, targetPose_, blend.weight, finalPose_);
-	}
-	else
-	{
-		finalPose_ = currentPose_;
+		meshModel_.UpdateSkinning(skeleton_, posePlayer_.GetWorldMatrices());
 	}
 }
 
@@ -368,7 +327,7 @@ void Application::Render(void) const
 	const ViewportScene scene{
 		.skeleton = skeleton_,
 		.mesh = meshModel_,
-		.worldMatrices = worldMatrices_,
+		.worldMatrices = posePlayer_.GetWorldMatrices(),
 		.pins = ikPins_.GetPins(),
 		.skeletonLoaded = skeletonLoaded_,
 		.meshLoaded = meshLoaded_,
@@ -451,10 +410,7 @@ bool Application::LoadParentModel(const std::string& filePath)
 		AddClips(std::move(embeddedClips), filePath);
 	}
 	//バインドポーズを表示する
-	currentPose_ = skeleton_.CreateBindPose();
-	targetPose_ = skeleton_.CreateBindPose();
-	finalPose_ = skeleton_.CreateBindPose();
-	poseDirty_ = true;
+	posePlayer_.Reset(skeleton_);
 	return true;
 }
 void Application::FrameCameraToModel(void)
@@ -536,7 +492,7 @@ void Application::AddClips(std::vector<AnimationClip>&& clips, const std::string
 	//追加した最初のクリップを、先頭から再生する
 	state_.currentClipIndex = firstNewIndex;
 	state_.playback.time = 0.0f;
-	poseDirty_ = true;
+	posePlayer_.MarkDirty();
 }
 
 
@@ -552,7 +508,7 @@ void Application::UpdateHoveredBone(void)
 	int mouseX, mouseY;
 	GetMousePoint(&mouseX, &mouseY);
 
-	hoveredBoneIndex_ = BonePicker::Pick(skeleton_, worldMatrices_,
+	hoveredBoneIndex_ = BonePicker::Pick(skeleton_, posePlayer_.GetWorldMatrices(),
 		static_cast<float>(mouseX), static_cast<float>(mouseY),
 		kBonePickRadiusPx, kBoneLinePickRadiusPx);
 }

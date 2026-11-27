@@ -167,6 +167,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClCompile Include="Src\Fbx\FbxModelLoader.cpp" />
     <ClCompile Include="Src\Fbx\FbxMeshModel.cpp" />
     <ClCompile Include="Src\Animation\Skeleton.cpp" />
+    <ClCompile Include="Src\Animation\PosePlayer.cpp" />
     <ClCompile Include="Src\Animation\PoseBlender.cpp" />
     <ClCompile Include="Src\Camera\Camera.cpp" />
     <ClCompile Include="Src\main.cpp" />
@@ -203,6 +204,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClInclude Include="Src\Fbx\FbxModelLoader.h" />
     <ClInclude Include="Src\Fbx\FbxMeshModel.h" />
     <ClInclude Include="Src\Animation\Skeleton.h" />
+    <ClInclude Include="Src\Animation\PosePlayer.h" />
     <ClInclude Include="Src\Animation\PoseBlender.h" />
     <ClInclude Include="Src\Animation\AnimationTrack.h" />
     <ClInclude Include="Src\Animation\Easing.h" />

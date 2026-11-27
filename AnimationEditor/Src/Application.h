@@ -5,7 +5,7 @@
 
 #include "Animation/AnimationClip.h"
 #include "Animation/Skeleton.h"
-#include "Animation/PoseBlender.h"
+#include "Animation/PosePlayer.h"
 #include "Camera/Camera.h"
 #include "Fbx/FbxModelLoader.h"
 #include "Fbx/FbxMeshModel.h"
@@ -61,8 +61,6 @@ private:
 	void EnsureClipLoaded(int clipIndex);
 	//アニメーションからポーズを求め、スキニングまで行う
 	void UpdatePose(bool forceResample);
-	//今のクリップ(とブレンド先)からポーズを求める
-	void SampleAnimation(const AnimationClip& clip);
 	//3Dの描画(グリッド・モデル・ボーン)
 	void Render(void)const;
 
@@ -83,18 +81,6 @@ private:
 	//---------- 書き出し ----------
 	//編集したアニメーションをFBXに書き出す(allClips:全クリップか、今のクリップだけか)
 	void ExportFbx(const std::string& filePath, bool allClips);
-
-	//---------- ポーズを計算し直すかの判定用 ----------
-	//前回ポーズを求めたときの条件。これが変わったら計算し直す
-	struct SampleInputs
-	{
-		int clipIndex = -1;
-		float time = -1.0f;
-		bool blendEnabled = false;
-		int blendTargetIndex = -1;
-		float blendWeight = -1.0f;
-		bool operator==(const SampleInputs&)const = default;
-	};
 
 	HWND hWnd_ = nullptr;
 	int subLightHandle_ = -1;
@@ -119,13 +105,8 @@ private:
 	bool meshLoaded_ = false;
 	bool showBones_ = true;
 	bool showHelp_ = false;	//操作方法の一覧を出しているか(Tabで切り替え)
-	Pose currentPose_;		//今のクリップのポーズ
-	Pose targetPose_;		//ブレンド先のポーズ
-	Pose finalPose_;		//表示するポーズ(ブレンド後。インスペクターで編集するのもこれ)
-	std::vector<DirectX::XMFLOAT4X4> worldMatrices_;	//各ボーンのワールド行列
+	PosePlayer posePlayer_;	//再生の状態から表示する姿勢を求める(姿勢とワールド行列を持つ)
 
-	SampleInputs lastSampleInputs_;	//前回ポーズを求めたときの条件
-	bool poseDirty_ = true;			//条件に関係なく、次のフレームでポーズを計算し直すか
 	int hoveredBoneIndex_ = -1;	//カーソルが重なっているボーン(-1:無し)
 	LONGLONG lastFrameTime_ = 0;	//前のフレームの時刻(マイクロ秒。GetNowHiPerformanceCountの値。0:まだ無い)
 };
