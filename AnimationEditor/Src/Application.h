@@ -19,6 +19,7 @@
 
 #include "Viewport/BonePicker.h"
 #include "Viewport/BoneGizmo.h"
+#include "Viewport/ViewportRenderer.h"
 #include "Edit/PoseEdit.h"
 #include "Animation/TwoBoneIK.h"
 #include "Edit/IKPinSet.h"
@@ -65,10 +66,6 @@ private:
 	//3Dの描画(グリッド・モデル・ボーン)
 	void Render(void)const;
 
-	//---------- 描画の部品 ----------
-	void DrawGridAndAxes(void)const;
-	void DrawModel(void)const;
-	void DrawBones(void)const;
 
 	//---------- 読み込み ----------
 	void LoadDefaultModel(void);
@@ -106,6 +103,7 @@ private:
 	TimeLineView timelineView_;
 	InspectorView inspectorView_;
 	BoneGizmo boneGizmo_;
+	ViewportRenderer renderer_;	//3Dビューの描画
 	IKPinSet ikPins_;	//ピン留めしたIK
 	int pinnedClipIndex_ = -1;	//ピンを置いたときのクリップ(クリップが替わったらピンを外す)
 	Camera camera_;

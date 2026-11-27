@@ -148,6 +148,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClCompile Include="Src\Fbx\FbxAnimationExporter.cpp" />
     <ClCompile Include="Src\Edit\IKPinSet.cpp" />
     <ClCompile Include="Src\Animation\TwoBoneIK.cpp" />
+    <ClCompile Include="Src\Viewport\ViewportRenderer.cpp" />
     <ClCompile Include="Src\Viewport\BoneGizmo.cpp" />
     <ClCompile Include="Library\ImGui\ImGuizmo.cpp" />
     <ClCompile Include="Src\Edit\PoseEdit.cpp" />
@@ -179,6 +180,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClInclude Include="Src\Fbx\FbxAnimationExporter.h" />
     <ClInclude Include="Src\Edit\IKPinSet.h" />
     <ClInclude Include="Src\Animation\TwoBoneIK.h" />
+    <ClInclude Include="Src\Viewport\ViewportRenderer.h" />
     <ClInclude Include="Src\Viewport\BoneGizmo.h" />
     <ClInclude Include="Library\ImGui\ImGuizmo.h" />
     <ClInclude Include="Src\Edit\PoseEdit.h" />
