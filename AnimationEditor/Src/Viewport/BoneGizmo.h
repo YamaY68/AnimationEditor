@@ -3,6 +3,8 @@
 #include<DirectXMath.h>
 #include"../Animation/Skeleton.h"
 #include"../Animation/Pose.h"
+#include<imgui.h>
+#include<ImGuizmo.h>
 
 /// <summary>
 /// 選択中のボーンを動かすギズモ(ImGuizmoを使用)
@@ -53,9 +55,36 @@ private:
 	//今のモードを画面の左上に表示する
 	void DrawStatus(void)const;
 
+	//---------- Drawの部品 ----------
+	//ギズモを出せるか(ボーンの番号が範囲内か。IKならチェーンが作れるか。作れなければ理由を表示する)
+	bool CanDraw(const Skeleton& skeleton, const std::vector<DirectX::XMFLOAT4X4>& worldMatrices,
+		const Pose& pose, int boneIndex)const;
+	//ImGuizmoの描く場所と、使えるかどうか(UIの上では使わない)を設定する
+	static void SetupImGuizmo(void);
+	//IKの目標の位置・向き・ポールを、今の姿勢に合わせる(ドラッグ中は動かした値のまま)
+	void SyncIKTargets(const Skeleton& skeleton, const std::vector<DirectX::XMFLOAT4X4>& worldMatrices,
+		int boneIndex, const DirectX::XMFLOAT3* pinnedPole);
+	//IKのギズモを出す位置と向き(ポールなら位置だけ)
+	DirectX::XMFLOAT4X4 MakeIKGizmoMatrix(void)const;
+	//今のモードを、ImGuizmoの操作の種類(移動・回転)にする
+	ImGuizmo::OPERATION GetImGuizmoOperation(void)const;
+	//今のモードを、ImGuizmoの軸の向き(ローカル・ワールド)にする
+	ImGuizmo::MODE GetImGuizmoMode(void)const;
+
+	//---------- ドラッグされたときの姿勢の書き換え(戻り値:書き換えたボーン) ----------
+	//移動:平行移動だけを書き換える
+	std::vector<int> ApplyTranslate(const DirectX::XMFLOAT4X4& gizmoMatrix, const Skeleton& skeleton,
+		const std::vector<DirectX::XMFLOAT4X4>& worldMatrices, Pose& inOutPose, int boneIndex)const;
+	//回転:回転だけを書き換える
+	std::vector<int> ApplyRotate(const DirectX::XMFLOAT4X4& gizmoMatrix, const Skeleton& skeleton,
+		const std::vector<DirectX::XMFLOAT4X4>& worldMatrices, Pose& inOutPose, int boneIndex)const;
+	//IK:目標(またはポール)を更新して、根元・中間・先端の回転を解き直す
+	std::vector<int> ApplyIK(const DirectX::XMFLOAT4X4& gizmoMatrix, const Skeleton& skeleton,
+		const std::vector<DirectX::XMFLOAT4X4>& worldMatrices, Pose& inOutPose, int boneIndex);
+
 	bool drawn_ = false;	//このフレームでギズモを描いたか
-	Operation operation_ = Operation::Translate;
-	Space space_ = Space::Local;
+	Operation operation_ = Operation::Translate;	//操作の種類(移動・回転・IK)
+	Space space_ = Space::Local;					//軸の向き(ローカル・ワールド)
 
 	//---------- IK ----------
 	IKMode ikMode_ = IKMode::Move;	//IKモードで何を動かすか

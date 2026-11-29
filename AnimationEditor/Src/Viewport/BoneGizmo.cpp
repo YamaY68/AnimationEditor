@@ -9,6 +9,13 @@ using namespace DirectX;
 
 namespace
 {
+	//---------- 画面の左上に出す文字 ----------
+	constexpr float kStatusTextX = 10.0f;			//文字の左端
+	constexpr float kStatusTextOffsetY = 8.0f;		//モードの表示の、メニューバーからの下がり具合
+	constexpr float kIKErrorTextOffsetY = 26.0f;	//IKのエラーの表示の、メニューバーからの下がり具合
+	constexpr ImU32 kStatusTextColor = IM_COL32(255, 255, 255, 200);	//モードの表示の色
+	constexpr ImU32 kIKErrorTextColor = IM_COL32(255, 120, 120, 255);	//IKのエラーの表示の色
+
 	//ギズモで動かしたワールド行列を、ボーンのローカル行列に戻す
 	//World = Local × ParentWorld なので、Local = World × ParentWorldの逆行列
 	XMMATRIX WorldToLocal(const XMFLOAT4X4& world, const Skeleton& skeleton,
@@ -40,15 +47,48 @@ namespace
 std::vector<int> BoneGizmo::Draw(const Skeleton& skeleton, const std::vector<XMFLOAT4X4>& worldMatrices,
 	Pose& inOutPose, int boneIndex, const XMFLOAT3* pinnedPole)
 {
-	std::vector<int> editedBones;
-
 	drawn_ = false;
 	DrawStatus();
+	if (!CanDraw(skeleton, worldMatrices, inOutPose, boneIndex)) return {};
+
+	SetupImGuizmo();
+
+	//ギズモを出す位置と向き(IKのときは、自分で持っている目標やポールの位置)
+	XMFLOAT4X4 gizmoMatrix = worldMatrices[boneIndex];
+	if (operation_ == Operation::IK)
+	{
+		SyncIKTargets(skeleton, worldMatrices, boneIndex, pinnedPole);
+		gizmoMatrix = MakeIKGizmoMatrix();
+	}
+
+	//ギズモを描く(ドラッグされていなければ、何も書き換えない)
+	//DxLibのカメラ行列は、DirectXMathと同じ並び(4行目が平行移動)なので、そのまま渡せる
+	const MATRIX view = GetCameraViewMatrix();
+	const MATRIX proj = GetCameraProjectionMatrix();
+	drawn_ = true;
+	if (!ImGuizmo::Manipulate(&view.m[0][0], &proj.m[0][0], GetImGuizmoOperation(), GetImGuizmoMode(), &gizmoMatrix.m[0][0]))
+	{
+		return {};
+	}
+
+	//ドラッグされたら、操作に応じて姿勢を書き換える
+	switch (operation_)
+	{
+	case Operation::Translate: return ApplyTranslate(gizmoMatrix, skeleton, worldMatrices, inOutPose, boneIndex);
+	case Operation::Rotate:    return ApplyRotate(gizmoMatrix, skeleton, worldMatrices, inOutPose, boneIndex);
+	case Operation::IK:        return ApplyIK(gizmoMatrix, skeleton, worldMatrices, inOutPose, boneIndex);
+	}
+	return {};
+}
+
+bool BoneGizmo::CanDraw(const Skeleton& skeleton, const std::vector<XMFLOAT4X4>& worldMatrices,
+	const Pose& pose, int boneIndex) const
+{
 	if (boneIndex < 0
 		|| boneIndex >= static_cast<int>(worldMatrices.size())
-		|| boneIndex >= static_cast<int>(inOutPose.GetBoneCount()))
+		|| boneIndex >= static_cast<int>(pose.GetBoneCount()))
 	{
-		return editedBones;
+		return false;
 	}
 
 	//IKで、選んだボーンからチェーンが作れないときは、ギズモを出さずに理由を表示する
@@ -58,13 +98,16 @@ std::vector<int> BoneGizmo::Draw(const Skeleton& skeleton, const std::vector<XMF
 		int midBone = -1;
 		if (!TwoBoneIK::FindChain(skeleton, boneIndex, rootBone, midBone))
 		{
-			const ImVec2 pos(10.0f, ImGui::GetFrameHeight() + 26.0f);
-			ImGui::GetBackgroundDrawList()->AddText(pos, IM_COL32(255, 120, 120, 255),
-				"IK: Select an end bone (hand, foot, etc.)");
-			return editedBones;
+			const ImVec2 pos(kStatusTextX, ImGui::GetFrameHeight() + kIKErrorTextOffsetY);
+			ImGui::GetBackgroundDrawList()->AddText(pos, kIKErrorTextColor, "IK: Select an end bone (hand, foot, etc.)");
+			return false;
 		}
 	}
+	return true;
+}
 
+void BoneGizmo::SetupImGuizmo(void)
+{
 	//画面全体を対象にし、3Dの上・ImGuiのウィンドウの下に描く
 	const ImGuiIO& io = ImGui::GetIO();
 	ImGuizmo::SetOrthographic(false);
@@ -75,109 +118,108 @@ std::vector<int> BoneGizmo::Draw(const Skeleton& skeleton, const std::vector<XMF
 	//(io.WantCaptureMouseはImGuizmo自身が軸に乗ったときにもtrueにするので、判定には使わない)
 	const bool overUI = ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) || ImGui::IsAnyItemActive();
 	ImGuizmo::Enable(ImGuizmo::IsUsing() || !overUI);
+}
 
-	//DxLibのカメラ行列(DirectXMathと同じ並びで、4行目が平行移動)
-	const MATRIX view = GetCameraViewMatrix();
-	const MATRIX proj = GetCameraProjectionMatrix();
+void BoneGizmo::SyncIKTargets(const Skeleton& skeleton, const std::vector<XMFLOAT4X4>& worldMatrices,
+	int boneIndex, const XMFLOAT3* pinnedPole)
+{
+	//ドラッグ中は、動かした値を使い続ける
+	if (ImGuizmo::IsUsing()) return;
 
-	XMFLOAT4X4 world = worldMatrices[boneIndex];
+	//ドラッグしていない間は、今の姿勢に合わせ直す
+	const XMFLOAT4X4& world = worldMatrices[boneIndex];
+	ikTargetPosition_ = { world._41, world._42, world._43 };
+	ikTargetRotation_ = GetRotation(world);
 
-	//IKは、自分で持っている目標の位置と向き・ポールの位置でギズモを出す
-	//(ドラッグしていない間は、今の姿勢に合わせ直す。ドラッグ中は動かした値を使い続ける)
-	if (operation_ == Operation::IK)
+	//ポールは、ピンに固定されていればその位置、無ければ今の曲がる向きから求める
+	if (pinnedPole != nullptr)
 	{
-		if (!ImGuizmo::IsUsing())
-		{
-			ikTargetPosition_ = { world._41, world._42, world._43 };
-			ikTargetRotation_ = GetRotation(world);
-			if (pinnedPole != nullptr)
-			{
-				ikPolePosition_ = *pinnedPole;
-			}
-			else
-			{
-				TwoBoneIK::ComputeDefaultPole(skeleton, worldMatrices, boneIndex, ikPolePosition_);
-			}
-		}
-
-		XMMATRIX target;
-		if (ikMode_ == IKMode::Pole)
-		{
-			//ポールは位置だけ
-			target = XMMatrixTranslation(ikPolePosition_.x, ikPolePosition_.y, ikPolePosition_.z);
-		}
-		else
-		{
-			target = XMMatrixRotationQuaternion(XMLoadFloat4(&ikTargetRotation_))
-				* XMMatrixTranslation(ikTargetPosition_.x, ikTargetPosition_.y, ikTargetPosition_.z);
-		}
-		XMStoreFloat4x4(&world, target);
+		ikPolePosition_ = *pinnedPole;
 	}
+	else
+	{
+		TwoBoneIK::ComputeDefaultPole(skeleton, worldMatrices, boneIndex, ikPolePosition_);
+	}
+}
 
-	//今のモードをImGuizmoの種類に変換する
+XMFLOAT4X4 BoneGizmo::MakeIKGizmoMatrix(void) const
+{
+	XMMATRIX target;
+	if (ikMode_ == IKMode::Pole)
+	{
+		//ポールは位置だけ
+		target = XMMatrixTranslation(ikPolePosition_.x, ikPolePosition_.y, ikPolePosition_.z);
+	}
+	else
+	{
+		target = XMMatrixRotationQuaternion(XMLoadFloat4(&ikTargetRotation_))
+			* XMMatrixTranslation(ikTargetPosition_.x, ikTargetPosition_.y, ikTargetPosition_.z);
+	}
+	XMFLOAT4X4 out;
+	XMStoreFloat4x4(&out, target);
+	return out;
+}
+
+ImGuizmo::OPERATION BoneGizmo::GetImGuizmoOperation(void) const
+{
 	const bool rotating = (operation_ == Operation::Rotate) || (operation_ == Operation::IK && ikMode_ == IKMode::Rotate);
-	const ImGuizmo::OPERATION op = rotating ? ImGuizmo::ROTATE : ImGuizmo::TRANSLATE;
+	return rotating ? ImGuizmo::ROTATE : ImGuizmo::TRANSLATE;
+}
+
+ImGuizmo::MODE BoneGizmo::GetImGuizmoMode(void) const
+{
 	//IKの移動とポールは、ワールドの軸で動かす(それ以外は設定に従う)
 	const bool ikMove = (operation_ == Operation::IK && ikMode_ != IKMode::Rotate);
 	const bool useLocal = (space_ == Space::Local) && !ikMove;
-	const ImGuizmo::MODE mode = useLocal ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+	return useLocal ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+}
 
-	drawn_ = true;
-	if (!ImGuizmo::Manipulate(&view.m[0][0], &proj.m[0][0], op, mode, &world.m[0][0]))
+std::vector<int> BoneGizmo::ApplyTranslate(const XMFLOAT4X4& gizmoMatrix, const Skeleton& skeleton,
+	const std::vector<XMFLOAT4X4>& worldMatrices, Pose& inOutPose, int boneIndex) const
+{
+	//平行移動だけを書き換える
+	//(回転・スケールまで行列から分解し直すと、計算の誤差が少しずつたまるため)
+	XMFLOAT4X4 local;
+	XMStoreFloat4x4(&local, WorldToLocal(gizmoMatrix, skeleton, worldMatrices, boneIndex));
+	inOutPose[boneIndex].translation_ = { local._41, local._42, local._43 };
+	return { boneIndex };
+}
+
+std::vector<int> BoneGizmo::ApplyRotate(const XMFLOAT4X4& gizmoMatrix, const Skeleton& skeleton,
+	const std::vector<XMFLOAT4X4>& worldMatrices, Pose& inOutPose, int boneIndex) const
+{
+	//ローカル行列を分解して、回転だけを書き換える(移動・スケールはそのまま)
+	XMVECTOR s, r, t;
+	if (!XMMatrixDecompose(&s, &r, &t, WorldToLocal(gizmoMatrix, skeleton, worldMatrices, boneIndex))) return {};
+
+	XMStoreFloat4(&inOutPose[boneIndex].rotation_, XMQuaternionNormalize(r));
+	return { boneIndex };
+}
+
+std::vector<int> BoneGizmo::ApplyIK(const XMFLOAT4X4& gizmoMatrix, const Skeleton& skeleton,
+	const std::vector<XMFLOAT4X4>& worldMatrices, Pose& inOutPose, int boneIndex)
+{
+	//動かしたもの(目標の位置・向き、またはポールの位置)を更新する
+	//(IK移動では向きは変わらず、IK回転では位置は変わらない。ポールでは先端はその場のまま)
+	if (ikMode_ == IKMode::Pole)
 	{
-		return editedBones;
+		ikPolePosition_ = { gizmoMatrix._41, gizmoMatrix._42, gizmoMatrix._43 };
+	}
+	else
+	{
+		ikTargetPosition_ = { gizmoMatrix._41, gizmoMatrix._42, gizmoMatrix._43 };
+		ikTargetRotation_ = GetRotation(gizmoMatrix);
 	}
 
-	switch (operation_)
+	//先端が目標に届くように解き直す(根元・中間・先端の3本が書き換わる)
+	int rootBone = -1;
+	int midBone = -1;
+	if (!TwoBoneIK::Solve(skeleton, worldMatrices, boneIndex,
+		ikTargetPosition_, ikTargetRotation_, inOutPose, rootBone, midBone, &ikPolePosition_))
 	{
-	case Operation::Translate:
-	{
-		//移動なら、平行移動だけを書き換える
-		//(回転・スケールまで行列から分解し直すと、計算の誤差が少しずつたまるため)
-		XMFLOAT4X4 l;
-		XMStoreFloat4x4(&l, WorldToLocal(world, skeleton, worldMatrices, boneIndex));
-		inOutPose[boneIndex].translation_ = { l._41, l._42, l._43 };
-		editedBones.push_back(boneIndex);
-		break;
+		return {};
 	}
-	case Operation::Rotate:
-	{
-		//回転なら、ローカル行列を分解して回転だけを書き換える(移動・スケールはそのまま)
-		XMVECTOR s, r, t;
-		if (XMMatrixDecompose(&s, &r, &t, WorldToLocal(world, skeleton, worldMatrices, boneIndex)))
-		{
-			XMStoreFloat4(&inOutPose[boneIndex].rotation_, XMQuaternionNormalize(r));
-			editedBones.push_back(boneIndex);
-		}
-		break;
-	}
-	case Operation::IK:
-	{
-		//動かしたもの(目標の位置・向き、またはポールの位置)を更新し、解き直す
-		//(IK移動では向きは変わらず、IK回転では位置は変わらない。ポールでは先端はその場のまま)
-		if (ikMode_ == IKMode::Pole)
-		{
-			ikPolePosition_ = { world._41, world._42, world._43 };
-		}
-		else
-		{
-			ikTargetPosition_ = { world._41, world._42, world._43 };
-			ikTargetRotation_ = GetRotation(world);
-		}
-
-		int rootBone = -1;
-		int midBone = -1;
-		if (TwoBoneIK::Solve(skeleton, worldMatrices, boneIndex,
-			ikTargetPosition_, ikTargetRotation_, inOutPose, rootBone, midBone, &ikPolePosition_))
-		{
-			editedBones.push_back(rootBone);
-			editedBones.push_back(midBone);
-			editedBones.push_back(boneIndex);	//先端の向きも書き換わる
-		}
-		break;
-	}
-	}
-	return editedBones;
+	return { rootBone, midBone, boneIndex };
 }
 
 void BoneGizmo::SetOperation(Operation op)
@@ -236,7 +278,7 @@ void BoneGizmo::DrawStatus(void) const
 	std::snprintf(text, sizeof(text),
 		"Gizmo: %s / %s   (W:Move  E:Rotate  I:IK  X:Local/World  RightClick:Switch  Tab:Help)", opName, spaceName);
 	//メニューバーのすぐ下に表示する
-	const ImVec2 pos(10.0f, ImGui::GetFrameHeight() + 8.0f);
-	ImGui::GetBackgroundDrawList()->AddText(pos, IM_COL32(255, 255, 255, 200), text);
+	const ImVec2 pos(kStatusTextX, ImGui::GetFrameHeight() + kStatusTextOffsetY);
+	ImGui::GetBackgroundDrawList()->AddText(pos, kStatusTextColor, text);
 
 }
