@@ -1,9 +1,5 @@
 #include "Application.h"
 #include<imgui.h>
-#include<filesystem>
-#include<algorithm>
-#include<cctype>
-#include<cmath>
 namespace
 {
 	//---------- ウィンドウ ----------
@@ -21,10 +17,6 @@ namespace
 	constexpr VECTOR kFillLightDirection = { 0.0f, 0.5f, -1.0f };	//補助ライト(影になる側を少し明るくする)の向き
 
 	//---------- その他 ----------
-	//1フレームの経過時間の上限(秒)
-	//(ブレークポイントで止めたときや、ウィンドウをドラッグしている間に時間が大きく飛ばないように)
-	constexpr float kMaxDeltaTime = 0.1f;
-	constexpr float kMicroSecondsToSeconds = 1.0e-6f;
 	const char* const kDefaultModelPath = "Data/DefaultModel1.fbx";
 }
 
@@ -91,11 +83,8 @@ void Application::Release(void)
 void Application::UpdateFrame(void)
 {
 	//前のフレームから実際に経過した時間(秒)
-	//(決め打ちの1/60秒だと、DebugとReleaseなど処理の速さが違うと再生速度が変わってしまうため)
-	const LONGLONG now = GetNowHiPerformanceCount();
-	const float elapsed = (lastFrameTime_ > 0) ? static_cast<float>(now - lastFrameTime_) * kMicroSecondsToSeconds : 0.0f;
-	const float deltaTime = (std::min)(elapsed, kMaxDeltaTime);	//(std::min)と括弧で囲むのは、Windowsのminマクロと区別するため
-	lastFrameTime_ = now;
+	const float deltaTime = frameTimer_.Tick();
+
 	ClearDrawScreen();
 	ProcessDroppedFiles();
 
@@ -269,25 +258,18 @@ void Application::LoadDefaultModel(void)
 
 void Application::ProcessDroppedFiles(void)
 {
-	//DxLibが受け取ったファイルを1つずつ取り出す(取り出したものはDxLib側のリストから消える)
-	char path[MAX_PATH];
-	while (GetDragFilePath(path, sizeof(path)) == 0)
+	//ドロップされたFBXをモデルとして読み込む(失敗したら理由がわかるように、メッセージを出す)
+	for (const std::string& path : FileDrop::TakeDroppedFiles())
 	{
-		//拡張子は小文字にそろえて比較する(.FBX や .Fbx も受け付ける)
-		std::string ext = std::filesystem::path(path).extension().string();
-		std::transform(ext.begin(), ext.end(), ext.begin(),
-			[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-		if (ext != ".fbx")
+		if (!FileDrop::IsFbxFile(path))
 		{
-			MessageBoxA(hWnd_, ("FBXファイル(.fbx)をドロップしてください\n" + std::string(path)).c_str(),
+			MessageBoxA(hWnd_, ("FBXファイル(.fbx)をドロップしてください\n" + path).c_str(),
 				"AnimationEditor", MB_OK | MB_ICONWARNING);
 			continue;
 		}
-		//失敗したら理由がわかるように、画面にも出す(以前はデバッグ出力だけで、何も起きないように見えていた)
 		if (!LoadParentModel(path))
 		{
-			MessageBoxA(hWnd_, ("モデルを読み込めませんでした\n" + std::string(path)).c_str(),
+			MessageBoxA(hWnd_, ("モデルを読み込めませんでした\n" + path).c_str(),
 				"AnimationEditor", MB_OK | MB_ICONERROR);
 		}
 	}

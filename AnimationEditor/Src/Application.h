@@ -7,10 +7,12 @@
 #include "Animation/Skeleton.h"
 #include "Animation/PosePlayer.h"
 #include "Camera/Camera.h"
+#include "Common/FrameTimer.h"
 #include "Document/ModelDocument.h"
 #include "Edit/EditorState.h"
 #include "Edit/PoseEditController.h"
 #include "Input/KeyboardShortcuts.h"
+#include "Input/FileDrop.h"
 
 #include "UI/ImGuiManager.h"
 #include "UI/MainMenuBar.h"
@@ -95,5 +97,5 @@ private:
 	bool showHelp_ = false;	//操作方法の一覧を出しているか(Tabで切り替え)
 	PosePlayer posePlayer_;	//再生の状態から表示する姿勢を求める(姿勢とワールド行列を持つ)
 
-	LONGLONG lastFrameTime_ = 0;	//前のフレームの時刻(マイクロ秒。GetNowHiPerformanceCountの値。0:まだ無い)
+	FrameTimer frameTimer_;	//前のフレームからの経過時間を測る
 };
