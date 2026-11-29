@@ -69,8 +69,6 @@ private:
 	void ProcessDroppedFiles(void);
 	//モデルを読み込み、カメラ・ピン・姿勢を合わせ直す。失敗したら今のモデルはそのまま
 	bool LoadParentModel(const std::string& filePath);
-	//カメラをモデル全体が見える位置に合わせる
-	void FrameCameraToModel(void);
 	//今のモデルにアニメーションを追加する(失敗したらメッセージを出す)
 	void AddAnimation(const std::string& filePath);
 

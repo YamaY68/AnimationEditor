@@ -21,12 +21,12 @@ Camera::Camera(void)
 	distance_(50.0f),
 	yaw_(0.0f),
 	pitch_(0.0f),
-	prevMouseX_(0),
-	prevMouseY_(0),
 	minDistance_(kDefaultMinDistance),
 	maxDistance_(kDefaultMaxDistance),
 	nearClip_(kDefaultNearClip),
-	farClip_(kDefaultFarClip)
+	farClip_(kDefaultFarClip),
+	prevMouseX_(0),
+	prevMouseY_(0)
 {
 }
 
@@ -105,4 +105,19 @@ void Camera::Frame(const VECTOR& center, float radius)
 	maxDistance_ = radius * kFrameMaxDistanceRate;
 	nearClip_ = radius * kFrameNearClipRate;
 	farClip_ = radius * kFrameFarClipRate;
+}
+
+void Camera::FrameBox(const DirectX::XMFLOAT3& minPos, const DirectX::XMFLOAT3& maxPos)
+{
+	//” ‚Ì’†S‚ÆA” ‚Ì‘ÎŠpü‚Ì”¼•ª(” ‚ª‚·‚Á‚Û‚è“ü‚é‹…‚Ì”¼Œa)
+	const VECTOR center = VGet(
+		(minPos.x + maxPos.x) * 0.5f,
+		(minPos.y + maxPos.y) * 0.5f,
+		(minPos.z + maxPos.z) * 0.5f);
+	const float dx = maxPos.x - minPos.x;
+	const float dy = maxPos.y - minPos.y;
+	const float dz = maxPos.z - minPos.z;
+	const float radius = std::sqrt(dx * dx + dy * dy + dz * dz) * 0.5f;
+
+	Frame(center, radius);
 }

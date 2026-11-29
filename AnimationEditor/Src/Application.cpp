@@ -368,29 +368,22 @@ bool Application::LoadParentModel(const std::string& filePath)
 	if (!document_.LoadModel(filePath, state_)) return false;
 
 	//モデルが替わったので、画面に関わる状態を合わせ直す
-	ikPins_.Clear();							//ピンのボーン番号は前のモデルのものなので外す
-	FrameCameraToModel();						//モデルの大きさはモデルごとに違うので、カメラを合わせ直す
-	posePlayer_.Reset(document_.GetSkeleton());	//バインドポーズを表示する
+
+	//ピンのボーン番号は前のモデルのものなので外す
+	ikPins_.Clear();
+
+	//モデルの大きさはモデルごとに違うので、モデル全体が見えるようにカメラを合わせる
+	DirectX::XMFLOAT3 minPos, maxPos;
+	if (document_.GetMesh().GetBindBounds(minPos, maxPos))
+	{
+		camera_.FrameBox(minPos, maxPos);
+	}
+
+	//バインドポーズを表示する
+	posePlayer_.Reset(document_.GetSkeleton());
 	return true;
 }
 
-void Application::FrameCameraToModel(void)
-{
-	DirectX::XMFLOAT3 minPos, maxPos;
-	if (!document_.GetMesh().GetBindBounds(minPos, maxPos)) return;
-
-	//モデルを囲む箱の中心と、箱の対角線の半分(＝箱がすっぽり入る球の半径)
-	const VECTOR center = VGet(
-		(minPos.x + maxPos.x) * 0.5f,
-		(minPos.y + maxPos.y) * 0.5f,
-		(minPos.z + maxPos.z) * 0.5f);
-	const float dx = maxPos.x - minPos.x;
-	const float dy = maxPos.y - minPos.y;
-	const float dz = maxPos.z - minPos.z;
-	const float radius = std::sqrt(dx * dx + dy * dy + dz * dz) * 0.5f;
-
-	camera_.Frame(center, radius);
-}
 void Application::AddAnimation(const std::string& filePath)
 {
 	//モデルが無いときは、追加する先が無いので何もしない
