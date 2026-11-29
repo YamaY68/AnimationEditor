@@ -28,8 +28,9 @@ public:
 	void Finalize(void);
 	//FBXファイルからボーン階層を読み込む
 	bool LoadSkeleton(const std::string& filePath, Skeleton& outSkeleton);
-	//FBXファイルからスキンメッシュとボーンウェイトを読み込む
-	bool LoadMeshWithSkinning(const std::string& filepath, Skeleton& skeleton, FbxMeshModel& outMeshModel);
+	//LoadSkeletonで開いたモデルのシーンから、スキンメッシュとボーンの重みを読み込む
+	//(各ボーンの逆バインド行列もskeletonに保存する)
+	bool LoadMeshWithSkinning(Skeleton& skeleton, FbxMeshModel& outMeshModel);
 
 	//FBXファイルに入っているアニメーションを全部読み込む(AnimStack1つにつき1クリップ)
 	//戻り値:読み込めたクリップの数
@@ -54,6 +55,31 @@ private:
 
 	//ノードに一番近いボーン(自分自身か祖先)の番号を探す(無ければ-1)
 	int FindNearestBone(FbxNode* node)const;
+
+	//---------- メッシュの読み込み ----------
+	static constexpr int kMaxBoneInfluences = 4;		//1頂点が影響を受けるボーンの最大数
+	static constexpr float kMinTotalWeight = 0.0001f;	//重みの合計がこれより小さければ、正規化しない(0で割らないため)
+
+	//コントロールポイント1つ分の、影響を受けるボーン(重みが大きい順に最大4本)
+	struct VertexWeights
+	{
+		int indices[kMaxBoneInfluences] = { -1, -1, -1, -1 };			//ボーンの番号(-1:なし)
+		float weights[kMaxBoneInfluences] = { 0.0f, 0.0f, 0.0f, 0.0f };	//重み
+	};
+
+	//メッシュ1つ分を、頂点とサブメッシュとしてoutMeshModelに追加する
+	void AppendMesh(FbxNode* node, Skeleton& skeleton, FbxMeshModel& outMeshModel,
+		std::unordered_map<FbxVideo*, int>& textureCache);
+	//スキンから、コントロールポイントごとのボーンの重みを集め、各ボーンの逆バインド行列を保存する
+	//戻り値:スキンの数(0ならスキンの無いメッシュ)
+	int CollectSkinWeights(FbxMesh* mesh, Skeleton& skeleton, std::vector<VertexWeights>& outWeights)const;
+	//スキンの無いメッシュの全頂点を、一番近い親ボーンに重み1で割り当てる
+	void AssignRigidWeights(FbxNode* node, std::vector<VertexWeights>& inOutWeights)const;
+	//ボーンの重みを1つ追加する(重みが大きい順に、上位4本までを残す)
+	static void AddBoneWeight(VertexWeights& inOutWeights, int boneIndex, float weight);
+	//ポリゴンの角1つ分の頂点(位置・法線・UV・ボーンの重み)を作る
+	static SkinVertex BuildSkinVertex(FbxMesh* mesh, int polygon, int corner, const FbxAMatrix& meshGlobal,
+		const char* uvSetName, const VertexWeights& weights);
 	//FBXファイルを開き、新しいシーンに読み込む(失敗したらnullptr)
 	FbxScene* ImportScene(const std::string& filePath, const char* sceneName);
 

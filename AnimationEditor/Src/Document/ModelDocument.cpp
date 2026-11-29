@@ -21,7 +21,7 @@ bool ModelDocument::LoadModel(const std::string& filePath, EditorState& state)
 	}
 	newSkeleton.ComputeInverseBindMatrices();
 
-	if (!loader_.LoadMeshWithSkinning(filePath, newSkeleton, newMesh))
+	if (!loader_.LoadMeshWithSkinning(newSkeleton, newMesh))
 	{
 		return false;
 	}

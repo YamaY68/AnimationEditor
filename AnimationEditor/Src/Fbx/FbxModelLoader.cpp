@@ -164,6 +164,51 @@ static void GetAnimStackTimeSpan(FbxScene* scene, FbxAnimStack* animStack, FbxTi
 	outDuration = static_cast<float>(timeSpan.GetDuration().GetSecondDouble());
 }
 
+// シーンの中から、メッシュを持つノードをすべて集める
+static std::vector<FbxNode*> CollectMeshNodes(FbxScene* scene)
+{
+	std::vector<FbxNode*> meshNodes;
+	std::function<void(FbxNode*)> visit = [&](FbxNode* node)
+		{
+			if (!node) return;
+			if (node->GetMesh()) meshNodes.push_back(node);
+			for (int i = 0; i < node->GetChildCount(); ++i) visit(node->GetChild(i));
+		};
+	visit(scene->GetRootNode());
+	return meshNodes;
+}
+
+// メッシュのバインド時(スキンを付けたとき)のワールド行列
+// スキンがあれば、スキンを付けたときに記録された行列(クラスタのTransformMatrix)を使う
+// 無ければ、アニメーションを含まない初期状態の行列を使う
+// (フレーム0の行列を使うと、モデルにアニメーションが入っているときに、その姿勢で頂点が固定されてしまう)
+static FbxAMatrix GetMeshBindMatrix(FbxNode* node, FbxMesh* mesh)
+{
+	FbxAMatrix meshGlobal = node->EvaluateGlobalTransform(FBXSDK_TIME_INFINITE);
+	if (mesh->GetDeformerCount(FbxDeformer::eSkin) > 0)
+	{
+		FbxSkin* firstSkin = static_cast<FbxSkin*>(mesh->GetDeformer(0, FbxDeformer::eSkin));
+		if (firstSkin && firstSkin->GetClusterCount() > 0)
+		{
+			firstSkin->GetCluster(0)->GetTransformMatrix(meshGlobal);
+		}
+	}
+	//ジオメトリ変換(メッシュだけにかかるずれ)も含める
+	return meshGlobal * GetGeometryTransform(node);
+}
+
+// バインド時のボーンのワールド行列(クラスタのTransformLinkMatrix)の逆行列を、逆バインド行列としてボーンに保存する
+static void StoreInverseBindMatrix(FbxCluster* cluster, Skeleton& skeleton, int boneIndex)
+{
+	FbxAMatrix transformLinkMatrix;
+	cluster->GetTransformLinkMatrix(transformLinkMatrix);
+
+	const XMFLOAT4X4 bindMatrix = ToXMFLOAT4X4(transformLinkMatrix);
+	XMVECTOR det;
+	const XMMATRIX inverseBind = XMMatrixInverse(&det, XMLoadFloat4x4(&bindMatrix));
+	XMStoreFloat4x4(&skeleton.GetBone(boneIndex).invBindMatrix_, inverseBind);
+}
+
 FbxModelLoader::FbxModelLoader(void)
 {
 }
@@ -253,195 +298,181 @@ bool FbxModelLoader::LoadSkeleton(const std::string& filePath, Skeleton& outSkel
 	return outSkeleton.GetBoneCount() > 0;
 }
 
-bool FbxModelLoader::LoadMeshWithSkinning(const std::string& filepath, Skeleton& skeleton, FbxMeshModel& outMeshModel)
+bool FbxModelLoader::LoadMeshWithSkinning(Skeleton& skeleton, FbxMeshModel& outMeshModel)
 {
 	if (!fbxScene_) return false;
-	//シーン内の全ポリゴンを三角形に分割する
+
+	//シーン内の全ポリゴンを三角形に分割する(頂点を3つずつ展開するため)
 	FbxGeometryConverter geomConverter(fbxManager_);
 	geomConverter.Triangulate(fbxScene_, true);
-	//シーンツリー全体からFbxMeshを持つノードをすべて収集する
-	std::vector<FbxNode*> meshNodes;
-	std::function<void(FbxNode*)> findMeshes = [&](FbxNode* n)
-		{
-			if (!n) return;
-			if (n->GetMesh()) meshNodes.push_back(n);
-			for (int i = 0; i < n->GetChildCount(); ++i) findMeshes(n->GetChild(i));
-		};
-	findMeshes(fbxScene_->GetRootNode());
 
+	const std::vector<FbxNode*> meshNodes = CollectMeshNodes(fbxScene_);
 	if (meshNodes.empty()) return false;
 
 	outMeshModel.ReleaseTextures();
 	outMeshModel.sourceVertices_.clear();
 	outMeshModel.subMeshes_.clear();
-	//同一の埋め込みテクスチャを複数パーツで使いまわすためのキャッシュ
-	std::unordered_map<FbxVideo*, int> loadedTextures;
 
+	//同じ埋め込みテクスチャを複数のパーツで使い回すためのキャッシュ
+	std::unordered_map<FbxVideo*, int> textureCache;
 	for (FbxNode* node : meshNodes)
 	{
-		FbxMesh* mesh = node->GetMesh();
-		if (!mesh) continue;
-		//メッシュのバインド時(スキンを付けたとき)のワールド行列
-		//スキンがあれば、スキンを付けたときに記録された行列(クラスタのTransformMatrix)を使う
-		//無ければ、アニメーションを含まない初期状態の行列を使う
-		//(フレーム0の行列を使うと、モデルにアニメーションが入っているときに、その姿勢で頂点が固定されてしまう)
-		FbxAMatrix meshGlobal = node->EvaluateGlobalTransform(FBXSDK_TIME_INFINITE);
-		if (mesh->GetDeformerCount(FbxDeformer::eSkin) > 0)
-		{
-			FbxSkin* firstSkin = static_cast<FbxSkin*>(mesh->GetDeformer(0, FbxDeformer::eSkin));
-			if (firstSkin && firstSkin->GetClusterCount() > 0)
-			{
-				firstSkin->GetCluster(0)->GetTransformMatrix(meshGlobal);
-			}
-		}
-		//ジオメトリ変換(メッシュだけにかかるずれ)も含める
-		meshGlobal = meshGlobal * GetGeometryTransform(node);
-		//コントロールポイント
-		int cpCount = mesh->GetControlPointsCount();
-		FbxVector4* controlPoints = mesh->GetControlPoints();
-		//コントロールポイント番号ごとに最大４ボーンのインデックスと重みを一時保存する配列
-		struct VertexWeightInfo
-		{
-			int indices[4] = { -1, -1, -1, -1 };
-			float weights[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-		};
-		std::vector<VertexWeightInfo> cpWeights(cpCount);
-		//スキンでフォーマからボーンウェイトと逆バインド行列を摘出
-		int skinCount = mesh->GetDeformerCount(FbxDeformer::eSkin);
-		for (int s = 0; s < skinCount; ++s)
-		{
-			FbxSkin* skin = static_cast<FbxSkin*>(mesh->GetDeformer(s, FbxDeformer::eSkin));
-			int clusterCount = skin->GetClusterCount();
+		AppendMesh(node, skeleton, outMeshModel, textureCache);
+	}
+	return !outMeshModel.sourceVertices_.empty();
+}
 
-			for (int c = 0; c < clusterCount; ++c)
-			{
-				FbxCluster* cluster = skin->GetCluster(c);
-				FbxNode* linkNode = cluster->GetLink();
-				if (!linkNode) continue;
-				//名前ではなくノードそのもので探す(同じ名前のノードがあっても取り違えないように)
-				auto boneIt = nodeToBone_.find(linkNode);
-				if (boneIt == nodeToBone_.end()) continue;
-				const int boneIdx = boneIt->second;
+void FbxModelLoader::AppendMesh(FbxNode* node, Skeleton& skeleton, FbxMeshModel& outMeshModel,
+	std::unordered_map<FbxVideo*, int>& textureCache)
+{
+	FbxMesh* mesh = node->GetMesh();
+	if (!mesh) return;
 
-				//バインド時のボーンのグローバル行列を取得し、その逆行列を逆バインド行列としてボーンに保存
-				FbxAMatrix transformLinkMatrix;
-				cluster->GetTransformLinkMatrix(transformLinkMatrix);
-
-				XMFLOAT4X4 bindMat = ToXMFLOAT4X4(transformLinkMatrix);
-				XMMATRIX xBind = XMLoadFloat4x4(&bindMat);
-				XMVECTOR det;
-				XMMATRIX xInvBind = XMMatrixInverse(&det, xBind);
-				XMStoreFloat4x4(&const_cast<Bone&>(skeleton.GetBone(boneIdx)).invBindMatrix_, xInvBind);
-				//このボーンが影響を与えるコントロールポイント番号リストとウェイト値リストを取得
-				int indexCount = cluster->GetControlPointIndicesCount();
-				int* cpIndices = cluster->GetControlPointIndices();
-				double* weights = cluster->GetControlPointWeights();
-
-				for (int k = 0; k < indexCount; ++k)
-				{
-					int cpIdx = cpIndices[k];
-					float w = static_cast<float>(weights[k]);
-					if (cpIdx < 0 || cpIdx >= cpCount) continue;
-					//ウエイト値が大きい順に上位４つまでを挿入ソートで保存する
-					for (int slot = 0; slot < 4; ++slot)
-					{
-						if (w > cpWeights[cpIdx].weights[slot])
-						{
-							for (int shift = 3; shift > slot; --shift)
-							{
-								cpWeights[cpIdx].weights[shift] = cpWeights[cpIdx].weights[shift - 1];
-								cpWeights[cpIdx].indices[shift] = cpWeights[cpIdx].indices[shift - 1];
-							}
-							cpWeights[cpIdx].weights[slot] = w;
-							cpWeights[cpIdx].indices[slot] = boneIdx;
-							break;
-						}
-					}
-				}
-			}
-		}
-		//スキンが無いメッシュ(ボーンにくっついているだけの硬いパーツ)は、
-//一番近い親ボーンに全頂点を重み1で割り当てて、そのボーンと一緒に動くようにする
-		if (skinCount == 0)
-		{
-			const int rigidBone = FindNearestBone(node);
-			if (rigidBone >= 0)
-			{
-				for (auto& info : cpWeights)
-				{
-					info.indices[0] = rigidBone;
-					info.weights[0] = 1.0f;
-				}
-			}
-		}
-
-		//UVセット名の取得と植え込みテクスチャのロード
-		const char* uvSetName = nullptr;
-		if (mesh->GetElementUVCount() > 0)
-		{
-			uvSetName = mesh->GetElementUV(0)->GetName();
-		}
-
-		int texHandle = LoadFbxNodeTexture(node, loadedTextures);
-
-		//サブメッシュ情報を記録
-		SubMesh subMesh;
-		subMesh.startIndex_ = static_cast<int>(outMeshModel.sourceVertices_.size());
-		subMesh.textureHandle_ = texHandle;
-		//ポリゴン単位で頂点を展開して格納
-		int polygonCount = mesh->GetPolygonCount();
-		// DxLib（左手系）用に時計回り（0, 2, 1）で頂点を展開して格納
-		const int winding[3] = { 0, 2, 1 };
-
-		for (int p = 0; p < polygonCount; ++p)
-		{
-			for (int w = 0; w < 3; ++w)
-			{
-				int v = winding[w];
-				int cpIndex = mesh->GetPolygonVertex(p, v);
-
-				SkinVertex vert;
-				FbxVector4 pos = meshGlobal.MultT(controlPoints[cpIndex]);
-				vert.position_ = { static_cast<float>(pos[0]), static_cast<float>(pos[1]), static_cast<float>(pos[2]) };                //ポリゴン頂点ごとの法線を取得
-				FbxVector4 norm;
-				if (mesh->GetPolygonVertexNormal(p, v, norm))
-				{
-					//法線も頂点と同じ向きに回す(位置の移動は関係ないので回転だけ)
-					norm = meshGlobal.MultR(norm);
-					vert.normal_ = { static_cast<float>(norm[0]), static_cast<float>(norm[1]), static_cast<float>(norm[2]) };
-				}
-				//UV座標を取得
-				if (uvSetName)
-				{
-					FbxVector2 uv;
-					bool unmapped;
-					if (mesh->GetPolygonVertexUV(p, v, uvSetName, uv, unmapped))
-					{
-						vert.uv_ = { static_cast<float>(uv[0]), 1.0f - static_cast<float>(uv[1]) };
-					}
-				}
-				//コントロールポイントに紐づけておいた最大４ボーンのウェイトをコピー
-				for (int k = 0; k < 4; ++k)
-				{
-					vert.boneWeights_[k] = cpWeights[cpIndex].weights[k];
-					vert.boneIndices_[k] = cpWeights[cpIndex].indices[k];
-				}
-				//ウェイトの合計値が必ず1.0fになるように正規化
-				float totalWeight = vert.boneWeights_[0] + vert.boneWeights_[1] + vert.boneWeights_[2] + vert.boneWeights_[3];
-				if (totalWeight > 0.0001f)
-				{
-					for (int k = 0; k < 4; ++k) vert.boneWeights_[k] /= totalWeight;
-				}
-
-				outMeshModel.sourceVertices_.push_back(vert);
-			}
-		}
-
-		subMesh.indexCount_ = static_cast<int>(polygonCount * 3);
-		outMeshModel.subMeshes_.push_back(subMesh);
+	//コントロールポイント(頂点の元)ごとに、影響を受けるボーンと重みを集める
+	//スキンが無いメッシュ(ボーンにくっついているだけの硬いパーツ)は、一番近い親ボーンに割り当てる
+	std::vector<VertexWeights> weights(mesh->GetControlPointsCount());
+	if (CollectSkinWeights(mesh, skeleton, weights) == 0)
+	{
+		AssignRigidWeights(node, weights);
 	}
 
-	return !outMeshModel.sourceVertices_.empty();
+	//UVセットの名前(UVが無ければnullptr)
+	const char* uvSetName = (mesh->GetElementUVCount() > 0) ? mesh->GetElementUV(0)->GetName() : nullptr;
+
+	//このメッシュを1つのサブメッシュ(テクスチャ1枚分の描画単位)として記録する
+	SubMesh subMesh;
+	subMesh.startIndex_ = static_cast<int>(outMeshModel.sourceVertices_.size());
+	subMesh.textureHandle_ = LoadFbxNodeTexture(node, textureCache);
+
+	//ポリゴンごとに頂点を展開する
+	//DxLib(左手系)に合わせて、時計回り(0, 2, 1)の順に並べる
+	const FbxAMatrix meshGlobal = GetMeshBindMatrix(node, mesh);
+	const int polygonCount = mesh->GetPolygonCount();
+	constexpr int kWinding[3] = { 0, 2, 1 };
+	for (int p = 0; p < polygonCount; ++p)
+	{
+		for (int corner : kWinding)
+		{
+			const int cpIndex = mesh->GetPolygonVertex(p, corner);
+			outMeshModel.sourceVertices_.push_back(
+				BuildSkinVertex(mesh, p, corner, meshGlobal, uvSetName, weights[cpIndex]));
+		}
+	}
+
+	subMesh.indexCount_ = polygonCount * 3;
+	outMeshModel.subMeshes_.push_back(subMesh);
+}
+
+int FbxModelLoader::CollectSkinWeights(FbxMesh* mesh, Skeleton& skeleton, std::vector<VertexWeights>& outWeights) const
+{
+	const int cpCount = static_cast<int>(outWeights.size());
+	const int skinCount = mesh->GetDeformerCount(FbxDeformer::eSkin);
+	for (int s = 0; s < skinCount; ++s)
+	{
+		FbxSkin* skin = static_cast<FbxSkin*>(mesh->GetDeformer(s, FbxDeformer::eSkin));
+		for (int c = 0; c < skin->GetClusterCount(); ++c)
+		{
+			//クラスタ1つ = 1本のボーンが、どのコントロールポイントにどれだけ影響するか
+			FbxCluster* cluster = skin->GetCluster(c);
+			FbxNode* linkNode = cluster->GetLink();
+			if (!linkNode) continue;
+
+			//名前ではなくノードそのもので探す(同じ名前のノードがあっても取り違えないように)
+			auto boneIt = nodeToBone_.find(linkNode);
+			if (boneIt == nodeToBone_.end()) continue;
+			const int boneIndex = boneIt->second;
+
+			StoreInverseBindMatrix(cluster, skeleton, boneIndex);
+
+			//このボーンが影響を与えるコントロールポイントと、その重み
+			const int indexCount = cluster->GetControlPointIndicesCount();
+			const int* cpIndices = cluster->GetControlPointIndices();
+			const double* clusterWeights = cluster->GetControlPointWeights();
+			for (int k = 0; k < indexCount; ++k)
+			{
+				const int cpIndex = cpIndices[k];
+				if (cpIndex < 0 || cpIndex >= cpCount) continue;
+				AddBoneWeight(outWeights[cpIndex], boneIndex, static_cast<float>(clusterWeights[k]));
+			}
+		}
+	}
+	return skinCount;
+}
+
+void FbxModelLoader::AssignRigidWeights(FbxNode* node, std::vector<VertexWeights>& inOutWeights) const
+{
+	//一番近い親ボーンに、全頂点を重み1で割り当てて、そのボーンと一緒に動くようにする
+	const int rigidBone = FindNearestBone(node);
+	if (rigidBone < 0) return;
+
+	for (VertexWeights& info : inOutWeights)
+	{
+		info.indices[0] = rigidBone;
+		info.weights[0] = 1.0f;
+	}
+}
+
+void FbxModelLoader::AddBoneWeight(VertexWeights& inOutWeights, int boneIndex, float weight)
+{
+	//重みが大きい順に、上位4本までを残す(挿入ソート)
+	for (int slot = 0; slot < kMaxBoneInfluences; ++slot)
+	{
+		if (weight <= inOutWeights.weights[slot]) continue;
+
+		//入れる場所より後ろを1つずつずらし、空いた場所に入れる
+		for (int shift = kMaxBoneInfluences - 1; shift > slot; --shift)
+		{
+			inOutWeights.weights[shift] = inOutWeights.weights[shift - 1];
+			inOutWeights.indices[shift] = inOutWeights.indices[shift - 1];
+		}
+		inOutWeights.weights[slot] = weight;
+		inOutWeights.indices[slot] = boneIndex;
+		return;
+	}
+}
+
+SkinVertex FbxModelLoader::BuildSkinVertex(FbxMesh* mesh, int polygon, int corner, const FbxAMatrix& meshGlobal,
+	const char* uvSetName, const VertexWeights& weights)
+{
+	SkinVertex vert;
+
+	//位置(メッシュのバインド時の位置に置く)
+	const int cpIndex = mesh->GetPolygonVertex(polygon, corner);
+	const FbxVector4 pos = meshGlobal.MultT(mesh->GetControlPoints()[cpIndex]);
+	vert.position_ = { static_cast<float>(pos[0]), static_cast<float>(pos[1]), static_cast<float>(pos[2]) };
+
+	//法線(頂点と同じ向きに回す。位置の移動は関係ないので回転だけ)
+	FbxVector4 norm;
+	if (mesh->GetPolygonVertexNormal(polygon, corner, norm))
+	{
+		norm = meshGlobal.MultR(norm);
+		vert.normal_ = { static_cast<float>(norm[0]), static_cast<float>(norm[1]), static_cast<float>(norm[2]) };
+	}
+
+	//UV(DxLibはVが上下逆なので反転する)
+	if (uvSetName)
+	{
+		FbxVector2 uv;
+		bool unmapped;
+		if (mesh->GetPolygonVertexUV(polygon, corner, uvSetName, uv, unmapped))
+		{
+			vert.uv_ = { static_cast<float>(uv[0]), 1.0f - static_cast<float>(uv[1]) };
+		}
+	}
+
+	//ボーンの重み(合計が必ず1になるように正規化する)
+	float totalWeight = 0.0f;
+	for (int k = 0; k < kMaxBoneInfluences; ++k)
+	{
+		vert.boneWeights_[k] = weights.weights[k];
+		vert.boneIndices_[k] = weights.indices[k];
+		totalWeight += weights.weights[k];
+	}
+	if (totalWeight > kMinTotalWeight)
+	{
+		for (int k = 0; k < kMaxBoneInfluences; ++k) vert.boneWeights_[k] /= totalWeight;
+	}
+	return vert;
 }
 
 int FbxModelLoader::LoadAnimations(const std::string& filePath, const Skeleton& skeleton, std::vector<AnimationClip>& outClips)
