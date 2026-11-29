@@ -82,10 +82,9 @@ void Application::Run(void)
 void Application::Release(void)
 {
 	//テクスチャはDxLibの機能なので、DxLib_Endより前に解放する
-	meshModel_.ReleaseTextures();
+	document_.Release();
 	DeleteLightHandle(subLightHandle_);
 	imguiManager_.Finalize();
-	loader_.Finalize();
 	DxLib_End();
 }
 
@@ -114,7 +113,7 @@ void Application::UpdateFrame(void)
 	//UI → ポーズ → 描画 の順に処理する
 	//(UIで再生時刻・クリップの選択・姿勢の編集が変わるので、それを反映してからポーズを求める)
 	const bool keyEdited = UpdateUI(deltaTime);
-	if (skeletonLoaded_)
+	if (document_.IsLoaded())
 	{
 		UpdatePose(keyEdited);
 		UpdateHoveredBone();
@@ -163,7 +162,7 @@ void Application::HandleShortcuts(void)
 		const int bone = state_.selectedBoneIndex;
 		int rootBone = -1;
 		int midBone = -1;
-		if (TwoBoneIK::FindChain(skeleton_, bone, rootBone, midBone))
+		if (TwoBoneIK::FindChain(document_.GetSkeleton(), bone, rootBone, midBone))
 		{
 			ikPins_.Toggle(bone, posePlayer_.GetWorldMatrices());
 		}
@@ -225,9 +224,10 @@ bool Application::UpdateUI(float deltaTime)
 	}
 
 	//インスペクター(モデルが無いときは編集するものが無いので出さない)
-	if (!skeletonLoaded_) return false;
+	if (!document_.IsLoaded()) return false;
+	const Skeleton& skeleton = document_.GetSkeleton();
 	Pose& pose = posePlayer_.GetPose();	//表示している姿勢(インスペクター・ギズモ・IKで書き換える)
-	const InspectorResult inspector = inspectorView_.Draw(skeleton_, pose, state_);
+	const InspectorResult inspector = inspectorView_.Draw(skeleton, pose, state_);
 	bool poseEdited = inspector.poseEdited;
 	bool keyEdited = inspector.keyEdited;
 
@@ -237,11 +237,11 @@ bool Application::UpdateUI(float deltaTime)
 	//ピンにポールが固a定されていれば、ギズモもその位置を使う
 	const IKPin* gizmoPin = ikPins_.Find(gizmoBone);
 	const DirectX::XMFLOAT3* pinnedPole = (gizmoPin != nullptr && gizmoPin->hasPole) ? &gizmoPin->polePosition : nullptr;
-	const std::vector<int> gizmoEdited = boneGizmo_.Draw(skeleton_, posePlayer_.GetWorldMatrices(), pose, gizmoBone, pinnedPole);
+	const std::vector<int> gizmoEdited = boneGizmo_.Draw(skeleton, posePlayer_.GetWorldMatrices(), pose, gizmoBone, pinnedPole);
 	for (int bone : gizmoEdited)
 	{
 		poseEdited = true;
-		if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton_, state_))
+		if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton, state_))
 		{
 			keyEdited = true;
 		}
@@ -265,9 +265,9 @@ bool Application::UpdateUI(float deltaTime)
 	//姿勢をいじったら、ピン留めした先端がその場に残るように解き直す
 	if (poseEdited && !ikPins_.IsEmpty())
 	{
-		for (int bone : ikPins_.Apply(skeleton_, pose))
+		for (int bone : ikPins_.Apply(skeleton, pose))
 		{
-			if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton_, state_))
+			if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton, state_))
 			{
 				keyEdited = true;
 			}
@@ -291,30 +291,18 @@ bool Application::UpdateUI(float deltaTime)
 
 void Application::EnsureClipLoaded(int clipIndex)
 {
-	if (!state_.IsValidClipIndex(clipIndex)) return;
-
-	AnimationClip& clip = state_.clips[clipIndex];
-	if (clip.isLoaded_) return;
-
-	if (!loader_.LoadEmbeddedAnimation(skeleton_, clip))
+	//中身を読み込んだら、姿勢を計算し直す
+	if (document_.EnsureClipLoaded(clipIndex, state_))
 	{
-		OutputDebugStringA(("[Load] アニメーションの読み込み失敗: " + clip.name_ + "\n").c_str());
+		posePlayer_.MarkDirty();
 	}
-	//失敗しても読み込み済みにする(毎フレーム読み込みを試して重くならないように)
-	clip.isLoaded_ = true;
-	posePlayer_.MarkDirty();
 }
 
 void Application::UpdatePose(bool forceResample)
 {
-	//姿勢を求める(計算し直すかの判定も含めて PosePlayer に任せる)
-	posePlayer_.Update(skeleton_, state_, forceResample);
-
-	//姿勢に合わせて頂点を変形する
-	if (meshLoaded_)
-	{
-		meshModel_.UpdateSkinning(skeleton_, posePlayer_.GetWorldMatrices());
-	}
+	//姿勢を求め(計算し直すかの判定も含めて PosePlayer に任せる)、それに合わせてメッシュを変形する
+	posePlayer_.Update(document_.GetSkeleton(), state_, forceResample);
+	document_.UpdateSkinning(posePlayer_.GetWorldMatrices());
 }
 
 //=============================================================
@@ -325,12 +313,12 @@ void Application::Render(void) const
 {
 	//描画に必要なものを渡して、3Dビューを描く(描画は ViewportRenderer に任せる)
 	const ViewportScene scene{
-		.skeleton = skeleton_,
-		.mesh = meshModel_,
+		.skeleton = document_.GetSkeleton(),
+		.mesh = document_.GetMesh(),
 		.worldMatrices = posePlayer_.GetWorldMatrices(),
 		.pins = ikPins_.GetPins(),
-		.skeletonLoaded = skeletonLoaded_,
-		.meshLoaded = meshLoaded_,
+		.skeletonLoaded = document_.IsLoaded(),
+		.meshLoaded = document_.HasMesh(),
 		.showBones = showBones_,
 		.selectedBone = state_.selectedBoneIndex,
 		.hoveredBone = hoveredBoneIndex_,
@@ -376,47 +364,20 @@ void Application::ProcessDroppedFiles(void)
 
 bool Application::LoadParentModel(const std::string& filePath)
 {
-	//一時変数に読み込み、全部成功したときだけ入れ替える(失敗しても今のモデルが残るように)
-	Skeleton newSkeleton;
-	FbxMeshModel newMesh;
+	//モデルとクリップの読み込みは ModelDocument に任せる(失敗したら今のモデルはそのまま)
+	if (!document_.LoadModel(filePath, state_)) return false;
 
-	if (!loader_.LoadSkeleton(filePath, newSkeleton))
-	{
-		return false;
-	}
-	newSkeleton.ComputeInverseBindMatrices();
-
-	if (!loader_.LoadMeshWithSkinning(filePath, newSkeleton, newMesh))
-	{
-		return false;
-	}
-
-	skeleton_ = std::move(newSkeleton);
-	meshModel_ = std::move(newMesh);	//古いテクスチャはムーブ代入の中で解放される
-	modelPath_ = filePath;
-	skeletonLoaded_ = true;
-	meshLoaded_ = true;
-
-	//モデルが替わったので、クリップ・選択・Undoなどをリセットする
-	state_.ResetForNewModel();
-	ikPins_.Clear();	//ピンのボーン番号は前のモデルのものなので外す
-	//モデルの大きさはモデルごとに違うので、カメラを合わせ直す
-	FrameCameraToModel();
-	//モデルのFBXにアニメーションが入っていれば、クリップとして追加する
-	//(ここでは名前と長さだけ。中身は、そのクリップが選ばれたときに読み込む)
-	std::vector<AnimationClip> embeddedClips;
-	if (loader_.ListEmbeddedAnimations(embeddedClips) > 0)
-	{
-		AddClips(std::move(embeddedClips), filePath);
-	}
-	//バインドポーズを表示する
-	posePlayer_.Reset(skeleton_);
+	//モデルが替わったので、画面に関わる状態を合わせ直す
+	ikPins_.Clear();							//ピンのボーン番号は前のモデルのものなので外す
+	FrameCameraToModel();						//モデルの大きさはモデルごとに違うので、カメラを合わせ直す
+	posePlayer_.Reset(document_.GetSkeleton());	//バインドポーズを表示する
 	return true;
 }
+
 void Application::FrameCameraToModel(void)
 {
 	DirectX::XMFLOAT3 minPos, maxPos;
-	if (!meshModel_.GetBindBounds(minPos, maxPos)) return;
+	if (!document_.GetMesh().GetBindBounds(minPos, maxPos)) return;
 
 	//モデルを囲む箱の中心と、箱の対角線の半分(＝箱がすっぽり入る球の半径)
 	const VECTOR center = VGet(
@@ -432,37 +393,30 @@ void Application::FrameCameraToModel(void)
 }
 void Application::AddAnimation(const std::string& filePath)
 {
-	if (!skeletonLoaded_ || filePath.empty()) return;
+	//モデルが無いときは、追加する先が無いので何もしない
+	if (!document_.IsLoaded() || filePath.empty()) return;
 
-	std::vector<AnimationClip> newClips;
-	if (loader_.LoadAnimations(filePath, skeleton_, newClips) > 0)
+	//読み込みは ModelDocument に任せ、追加できたら姿勢を計算し直す
+	if (document_.AddAnimation(filePath, state_))
 	{
-		AddClips(std::move(newClips), filePath);
+		posePlayer_.MarkDirty();
+		return;
 	}
-	else
-	{
-		MessageBoxA(hWnd_, ("アニメーションを読み込めませんでした\n" + filePath).c_str(),
-			"AnimationEditor", MB_OK | MB_ICONERROR);
-	}
+	MessageBoxA(hWnd_, ("アニメーションを読み込めませんでした\n" + filePath).c_str(),
+		"AnimationEditor", MB_OK | MB_ICONERROR);
 }
 
 void Application::ExportFbx(const std::string& filePath, bool allClips)
 {
-	if (!skeletonLoaded_ || filePath.empty()) return;
+	//モデルが無いときは、書き出すものが無いので何もしない
+	if (!document_.IsLoaded() || filePath.empty()) return;
 
-	//書き出すクリップを集める(中身をまだ読み込んでいないクリップは、ここで読み込む)
-	std::vector<const AnimationClip*> clips;
-	for (int i = 0; i < static_cast<int>(state_.clips.size()); ++i)
-	{
-		if (!allClips && i != state_.currentClipIndex) continue;
-		EnsureClipLoaded(i);
-		clips.push_back(&state_.clips[i]);
-	}
-
+	//書き出しは ModelDocument に任せ、結果をメッセージで知らせる
 	std::string error;
-	if (FbxAnimationExporter::Export(modelPath_, filePath, skeleton_, clips, error))
+	int clipCount = 0;
+	if (document_.Export(filePath, allClips, state_, error, clipCount))
 	{
-		const std::string message = "書き出しました(" + std::to_string(clips.size()) + "クリップ)\n" + filePath;
+		const std::string message = "書き出しました(" + std::to_string(clipCount) + "クリップ)\n" + filePath;
 		MessageBoxA(hWnd_, message.c_str(), "Export FBX", MB_OK | MB_ICONINFORMATION);
 	}
 	else
@@ -470,31 +424,6 @@ void Application::ExportFbx(const std::string& filePath, bool allClips)
 		MessageBoxA(hWnd_, error.c_str(), "Export FBX", MB_OK | MB_ICONERROR);
 	}
 }
-
-
-void Application::AddClips(std::vector<AnimationClip>&& clips, const std::string& filePath)
-{
-	if (clips.empty()) return;
-
-	//1本だけならファイル名、複数あれば「ファイル名/AnimStack名」にする
-	//(AnimStack名は"Take 001"や"mixamo.com"のように、どのファイルでも同じことが多いため)
-	const std::string fileName = std::filesystem::path(filePath).stem().string();
-	const bool hasMultiple = clips.size() > 1;
-
-	//追加した最初のクリップを選択できるよう、追加前の数を覚えておく
-	const int firstNewIndex = static_cast<int>(state_.clips.size());
-	for (AnimationClip& clip : clips)
-	{
-		clip.name_ = hasMultiple ? (fileName + "/" + clip.name_) : fileName;
-		state_.clips.push_back(std::move(clip));
-	}
-
-	//追加した最初のクリップを、先頭から再生する
-	state_.currentClipIndex = firstNewIndex;
-	state_.playback.time = 0.0f;
-	posePlayer_.MarkDirty();
-}
-
 
 void Application::UpdateHoveredBone(void)
 {
@@ -508,7 +437,7 @@ void Application::UpdateHoveredBone(void)
 	int mouseX, mouseY;
 	GetMousePoint(&mouseX, &mouseY);
 
-	hoveredBoneIndex_ = BonePicker::Pick(skeleton_, posePlayer_.GetWorldMatrices(),
+	hoveredBoneIndex_ = BonePicker::Pick(document_.GetSkeleton(), posePlayer_.GetWorldMatrices(),
 		static_cast<float>(mouseX), static_cast<float>(mouseY),
 		kBonePickRadiusPx, kBoneLinePickRadiusPx);
 }
