@@ -10,6 +10,7 @@
 #include "Document/ModelDocument.h"
 #include "Edit/EditorState.h"
 #include "Edit/PoseEditController.h"
+#include "Input/KeyboardShortcuts.h"
 
 #include "UI/ImGuiManager.h"
 #include "UI/MainMenuBar.h"
@@ -43,8 +44,10 @@ private:
 
 	//1フレーム分の処理(下の関数を順番に呼ぶ)
 	void UpdateFrame(void);
-	//ショートカットキー(Undo/Redo、ボーン表示の切り替え)
+	//ショートカットキー(押されたキーを命令として受け取り、それぞれの担当に渡す)
 	void HandleShortcuts(void);
+	//元に戻す(redo:trueならやり直す)。戻したら、そのクリップに切り替えて姿勢を計算し直す
+	void UndoOrRedo(bool redo);
 	//UI(メニュー・タイムライン・インスペクター・ギズモ)を順番に呼び出す
 	//戻り値:キーが変更されたか(ポーズを計算し直す必要があるか)
 	bool UpdateUI(float deltaTime);

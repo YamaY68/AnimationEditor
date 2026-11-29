@@ -126,55 +126,40 @@ void Application::UpdateFrame(void)
 
 void Application::HandleShortcuts(void)
 {
-	const ImGuiIO& io = ImGui::GetIO();
-	//文字入力中はショートカットを無効にする
-	if (io.WantTextInput) return;
+	//押されたショートカットを命令の一覧として受け取り、それぞれの担当に渡す
+	const ShortcutCommands commands = KeyboardShortcuts::Read(poseEditor_.GetGizmo().IsUsing());
 
-	//Tabキー：操作方法の一覧の表示の切り替え
-	if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Tab, false))
-	{
-		showHelp_ = !showHelp_;
-	}
+	//表示の切り替え
+	if (commands.toggleHelp)  showHelp_ = !showHelp_;
+	if (commands.toggleBones) showBones_ = !showBones_;
 
-
-	//Bキー：ボーン表示の切り替え
-	if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_B, false))
-	{
-		showBones_ = !showBones_;
-	}
-
-	//ギズモの切り替え(ドラッグ中は切り替えない)
-//W:移動 E:回転 X:ローカル/ワールド
+	//ギズモの切り替え
 	BoneGizmo& gizmo = poseEditor_.GetGizmo();
-	if (!io.KeyCtrl && !gizmo.IsUsing())
-	{
-		if (ImGui::IsKeyPressed(ImGuiKey_W, false)) gizmo.SetOperation(BoneGizmo::Operation::Translate);
-		if (ImGui::IsKeyPressed(ImGuiKey_E, false)) gizmo.SetOperation(BoneGizmo::Operation::Rotate);
-		if (ImGui::IsKeyPressed(ImGuiKey_I, false)) gizmo.SetOperation(BoneGizmo::Operation::IK);
-		if (ImGui::IsKeyPressed(ImGuiKey_X, false)) gizmo.ToggleSpace();
-	}
-	//P:選択中の先端ボーンをピン留め・解除(IKのチェーンが作れるボーンだけ)
-	if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
+	if (commands.gizmoOperation) gizmo.SetOperation(*commands.gizmoOperation);
+	if (commands.toggleGizmoSpace) gizmo.ToggleSpace();
+
+	//選択中の先端ボーンのピン留め・解除(IKのチェーンが作れるボーンだけ)
+	if (commands.togglePin)
 	{
 		poseEditor_.TogglePin(document_.GetSkeleton(), state_.selectedBoneIndex, posePlayer_.GetWorldMatrices());
 	}
 
-	//Ctrl+Z：元に戻す　Ctrl+Y / Ctrl+Shift+Z：やり直す
-	if (!io.KeyCtrl) return;
-	const bool undo = ImGui::IsKeyPressed(ImGuiKey_Z) && !io.KeyShift;
-	const bool redo = ImGui::IsKeyPressed(ImGuiKey_Y) || (ImGui::IsKeyPressed(ImGuiKey_Z) && io.KeyShift);
+	//元に戻す・やり直す
+	if (commands.undo)      UndoOrRedo(false);
+	else if (commands.redo) UndoOrRedo(true);
+}
 
+void Application::UndoOrRedo(bool redo)
+{
 	int clipIndex = state_.currentClipIndex;
-	bool changed = false;
-	if (undo)      changed = state_.undoStack.Undo(state_.clips, clipIndex);
-	else if (redo) changed = state_.undoStack.Redo(state_.clips, clipIndex);
+	const bool changed = redo
+		? state_.undoStack.Redo(state_.clips, clipIndex)
+		: state_.undoStack.Undo(state_.clips, clipIndex);
+	if (!changed) return;
 
-	if (changed)
-	{
-		//戻した操作のクリップに切り替え、ポーズを計算し直す
-		state_.currentClipIndex = clipIndex;
-		posePlayer_.MarkDirty();
-	}
+	//戻した操作のクリップに切り替え、姿勢を計算し直す
+	state_.currentClipIndex = clipIndex;
+	posePlayer_.MarkDirty();
 }
 
 bool Application::UpdateUI(float deltaTime)

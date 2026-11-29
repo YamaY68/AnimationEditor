@@ -163,6 +163,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClCompile Include="Library\ImGui\imgui_tables.cpp" />
     <ClCompile Include="Library\ImGui\imgui_widgets.cpp" />
     <ClCompile Include="Src\Document\ModelDocument.cpp" />
+    <ClCompile Include="Src\Input\KeyboardShortcuts.cpp" />
     <ClCompile Include="Src\Application.cpp" />
     <ClCompile Include="Src\UI\InspectorView.cpp" />
     <ClCompile Include="Src\UI\ImGuiManager.cpp" />
@@ -200,6 +201,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClInclude Include="Library\ImGui\imstb_textedit.h" />
     <ClInclude Include="Library\ImGui\imstb_truetype.h" />
     <ClInclude Include="Src\Document\ModelDocument.h" />
+    <ClInclude Include="Src\Input\KeyboardShortcuts.h" />
     <ClInclude Include="Src\Application.h" />
     <ClInclude Include="Src\Common\EditorConstants.h" />
     <ClInclude Include="Src\Common\RotationUtil.h" />
