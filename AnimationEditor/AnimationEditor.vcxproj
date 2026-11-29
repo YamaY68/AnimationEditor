@@ -151,6 +151,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClCompile Include="Src\Viewport\ViewportRenderer.cpp" />
     <ClCompile Include="Src\Viewport\BoneGizmo.cpp" />
     <ClCompile Include="Library\ImGui\ImGuizmo.cpp" />
+    <ClCompile Include="Src\Edit\PoseEditController.cpp" />
     <ClCompile Include="Src\Edit\PoseEdit.cpp" />
     <ClCompile Include="Src\Viewport\BonePicker.cpp" />
     <ClCompile Include="Library\ImGui\imgui.cpp" />
@@ -185,6 +186,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
     <ClInclude Include="Src\Viewport\ViewportRenderer.h" />
     <ClInclude Include="Src\Viewport\BoneGizmo.h" />
     <ClInclude Include="Library\ImGui\ImGuizmo.h" />
+    <ClInclude Include="Src\Edit\PoseEditController.h" />
     <ClInclude Include="Src\Edit\PoseEdit.h" />
     <ClInclude Include="Src\Viewport\BonePicker.h" />
     <ClInclude Include="Library\ImGui\imconfig.h" />

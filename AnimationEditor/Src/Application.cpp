@@ -149,23 +149,18 @@ void Application::HandleShortcuts(void)
 
 	//ギズモの切り替え(ドラッグ中は切り替えない)
 //W:移動 E:回転 X:ローカル/ワールド
-	if (!io.KeyCtrl && !boneGizmo_.IsUsing())
+	BoneGizmo& gizmo = poseEditor_.GetGizmo();
+	if (!io.KeyCtrl && !gizmo.IsUsing())
 	{
-		if (ImGui::IsKeyPressed(ImGuiKey_W, false)) boneGizmo_.SetOperation(BoneGizmo::Operation::Translate);
-		if (ImGui::IsKeyPressed(ImGuiKey_E, false)) boneGizmo_.SetOperation(BoneGizmo::Operation::Rotate);
-		if (ImGui::IsKeyPressed(ImGuiKey_I, false)) boneGizmo_.SetOperation(BoneGizmo::Operation::IK);
-		if (ImGui::IsKeyPressed(ImGuiKey_X, false)) boneGizmo_.ToggleSpace();
+		if (ImGui::IsKeyPressed(ImGuiKey_W, false)) gizmo.SetOperation(BoneGizmo::Operation::Translate);
+		if (ImGui::IsKeyPressed(ImGuiKey_E, false)) gizmo.SetOperation(BoneGizmo::Operation::Rotate);
+		if (ImGui::IsKeyPressed(ImGuiKey_I, false)) gizmo.SetOperation(BoneGizmo::Operation::IK);
+		if (ImGui::IsKeyPressed(ImGuiKey_X, false)) gizmo.ToggleSpace();
 	}
 	//P:選択中の先端ボーンをピン留め・解除(IKのチェーンが作れるボーンだけ)
 	if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
 	{
-		const int bone = state_.selectedBoneIndex;
-		int rootBone = -1;
-		int midBone = -1;
-		if (TwoBoneIK::FindChain(document_.GetSkeleton(), bone, rootBone, midBone))
-		{
-			ikPins_.Toggle(bone, posePlayer_.GetWorldMatrices());
-		}
+		poseEditor_.TogglePin(document_.GetSkeleton(), state_.selectedBoneIndex, posePlayer_.GetWorldMatrices());
 	}
 
 	//Ctrl+Z：元に戻す　Ctrl+Y / Ctrl+Shift+Z：やり直す
@@ -188,105 +183,60 @@ void Application::HandleShortcuts(void)
 
 bool Application::UpdateUI(float deltaTime)
 {
-	//メニュー
-	const MenuResult menu = MainMenuBar::Draw(hWnd_);
-	if (menu.action == MenuAction::AddAnimation)
-	{
-		AddAnimation(menu.filePath);
-	}
-
-	else if (menu.action == MenuAction::ExportCurrentClip || menu.action == MenuAction::ExportAllClips)
-	{
-		ExportFbx(menu.filePath, menu.action == MenuAction::ExportAllClips);
-	}
-
-	//操作方法の一覧(モデルが無いときも出せるように、ここで描く)
+	//メニュー(選ばれた操作を実行する)と操作説明
+	HandleMenu(MainMenuBar::Draw(hWnd_));
 	ControlsHelp::Draw(showHelp_, imguiManager_.GetJapaneseFont());
-
 
 	//タイムライン(再生時刻が進む。キーを移したり消したりしたらtrue)
 	const bool timelineKeyEdited = timelineView_.Draw(state_, deltaTime);
 
+	//タイムラインでクリップが替わったら、ピンを外す
+	poseEditor_.SyncClip(state_.currentClipIndex);
+	//使っているクリップの中身を読み込む(インスペクターが元の動きを使うので、インスペクターより前に)
+	LoadClipsInUse();
 
-	//クリップが替わったら、ピンを外す(前のクリップの姿勢で置いたピンなので)
-	if (state_.currentClipIndex != pinnedClipIndex_)
+	//ここから下は、モデルが無いときは編集するものが無いので出さない
+	if (!document_.IsLoaded()) return false;
+	const Skeleton& skeleton = document_.GetSkeleton();
+	Pose& pose = posePlayer_.GetPose();	//表示している姿勢(インスペクター・ギズモ・IKで書き換える)
+
+	//インスペクター(ボーンの選択・姿勢の数値の編集・キーの操作)
+	const InspectorResult inspector = inspectorView_.Draw(skeleton, pose, state_);
+
+	//ギズモでの編集・オートキー・IKのピン(ギズモはボーン表示中だけ、選択中のボーンに出す)
+	const int gizmoBone = showBones_ ? state_.selectedBoneIndex : -1;
+	const bool poseKeyEdited = poseEditor_.Update(skeleton, posePlayer_.GetWorldMatrices(), pose,
+		state_, gizmoBone, inspector.poseEdited);
+
+	return timelineKeyEdited || inspector.keyEdited || poseKeyEdited;
+}
+
+void Application::HandleMenu(const MenuResult& menu)
+{
+	switch (menu.action)
 	{
-		ikPins_.Clear();
-		pinnedClipIndex_ = state_.currentClipIndex;
+	case MenuAction::AddAnimation:
+		AddAnimation(menu.filePath);
+		break;
+	case MenuAction::ExportCurrentClip:
+		ExportFbx(menu.filePath, false);
+		break;
+	case MenuAction::ExportAllClips:
+		ExportFbx(menu.filePath, true);
+		break;
+	case MenuAction::None:
+		break;
 	}
+}
 
-	//タイムラインで選ばれたクリップ(とブレンド先)の中身がまだなら、ここで読み込む
-//(インスペクターが元の動きを使うので、インスペクターより前に読み込んでおく)
+void Application::LoadClipsInUse(void)
+{
+	//中身をまだ読み込んでいなければ読み込む(モデルに入っているアニメーションは遅延読み込みのため)
 	EnsureClipLoaded(state_.currentClipIndex);
 	if (state_.blend.enabled)
 	{
 		EnsureClipLoaded(state_.blend.targetClipIndex);
 	}
-
-	//インスペクター(モデルが無いときは編集するものが無いので出さない)
-	if (!document_.IsLoaded()) return false;
-	const Skeleton& skeleton = document_.GetSkeleton();
-	Pose& pose = posePlayer_.GetPose();	//表示している姿勢(インスペクター・ギズモ・IKで書き換える)
-	const InspectorResult inspector = inspectorView_.Draw(skeleton, pose, state_);
-	bool poseEdited = inspector.poseEdited;
-	bool keyEdited = inspector.keyEdited;
-
-	//ギズモ(ボーン表示中だけ、選択中のボーンに出す)
-	//IKのときは、根元・中間・先端の3本が書き換わる
-	const int gizmoBone = showBones_ ? state_.selectedBoneIndex : -1;
-	//ピンにポールが固a定されていれば、ギズモもその位置を使う
-	const IKPin* gizmoPin = ikPins_.Find(gizmoBone);
-	const DirectX::XMFLOAT3* pinnedPole = (gizmoPin != nullptr && gizmoPin->hasPole) ? &gizmoPin->polePosition : nullptr;
-	const std::vector<int> gizmoEdited = boneGizmo_.Draw(skeleton, posePlayer_.GetWorldMatrices(), pose, gizmoBone, pinnedPole);
-	for (int bone : gizmoEdited)
-	{
-		poseEdited = true;
-		if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton, state_))
-		{
-			keyEdited = true;
-		}
-	}
-
-	//ピン留めした先端をIKで動かしたら、ピンもそこへ移す(ポールを動かしたら、ピンにポールを持たせる)
-	if (!gizmoEdited.empty()
-		&& boneGizmo_.GetOperation() == BoneGizmo::Operation::IK
-		&& ikPins_.Has(gizmoBone))
-	{
-		if (boneGizmo_.GetIKMode() == BoneGizmo::IKMode::Pole)
-		{
-			ikPins_.SetPole(gizmoBone, boneGizmo_.GetIKPolePosition());
-		}
-		else
-		{
-			ikPins_.Set(gizmoBone, boneGizmo_.GetIKTargetPosition(), boneGizmo_.GetIKTargetRotation());
-		}
-	}
-
-	//姿勢をいじったら、ピン留めした先端がその場に残るように解き直す
-	if (poseEdited && !ikPins_.IsEmpty())
-	{
-		for (int bone : ikPins_.Apply(skeleton, pose))
-		{
-			if (PoseEdit::OnPoseChanged(pose[bone], bone, skeleton, state_))
-			{
-				keyEdited = true;
-			}
-		}
-	}
-
-	//ドラッグが終わったら、次の編集で新しくUndoの履歴を積めるようにする
-	if (!ImGui::IsAnyItemActive() && !boneGizmo_.IsUsing())
-	{
-		state_.editRecorded = false;
-	}
-
-	//姿勢をいじったら再生を止める(再生中だと次のフレームで上書きされるため)
-	if (poseEdited)
-	{
-		state_.playback.isPlaying = false;
-	}
-
-	return keyEdited || timelineKeyEdited;
 }
 
 void Application::EnsureClipLoaded(int clipIndex)
@@ -316,13 +266,13 @@ void Application::Draw(void) const
 		.skeleton = document_.GetSkeleton(),
 		.mesh = document_.GetMesh(),
 		.worldMatrices = posePlayer_.GetWorldMatrices(),
-		.pins = ikPins_.GetPins(),
+		.pins = poseEditor_.GetPins(),
 		.skeletonLoaded = document_.IsLoaded(),
 		.meshLoaded = document_.HasMesh(),
 		.showBones = showBones_,
 		.selectedBone = state_.selectedBoneIndex,
 		.hoveredBone = hoveredBoneIndex_,
-		.polePosition = boneGizmo_.IsIKActive() ? &boneGizmo_.GetIKPolePosition() : nullptr,
+		.polePosition = poseEditor_.GetDisplayPolePosition(),
 	};
 	renderer_.Draw(scene);
 }
@@ -370,7 +320,7 @@ bool Application::LoadParentModel(const std::string& filePath)
 	//モデルが替わったので、画面に関わる状態を合わせ直す
 
 	//ピンのボーン番号は前のモデルのものなので外す
-	ikPins_.Clear();
+	poseEditor_.ClearPins();
 
 	//モデルの大きさはモデルごとに違うので、モデル全体が見えるようにカメラを合わせる
 	DirectX::XMFLOAT3 minPos, maxPos;
@@ -425,7 +375,7 @@ void Application::UpdateHoveredBone(void)
 	//ボーンを表示していない・UIの上・ギズモの上では、ボーンに重なっていない扱いにする
 	if (!showBones_) return;
 	if (imguiManager_.WantCaptureMouse()) return;
-	if (boneGizmo_.IsHovered() || boneGizmo_.IsUsing()) return;
+	if (poseEditor_.GetGizmo().IsHovered() || poseEditor_.GetGizmo().IsUsing()) return;
 
 	int mouseX, mouseY;
 	GetMousePoint(&mouseX, &mouseY);
@@ -440,7 +390,7 @@ void Application::HandleBonePicking(void)
 	//ボーンを表示していない・UIを操作している・ギズモの上・クリックしていないときは何もしない
 	if (!showBones_) return;
 	if (imguiManager_.WantCaptureMouse()) return;
-	if (boneGizmo_.IsHovered() || boneGizmo_.IsUsing()) return;
+	if (poseEditor_.GetGizmo().IsHovered() || poseEditor_.GetGizmo().IsUsing()) return;
 	if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) return;
 
 	//カーソルが重なっているボーンを選ぶ(無ければ-1になり、選択が外れる)
@@ -452,7 +402,7 @@ void Application::HandleGizmoToggleClick(void)
 	//ボーンを選んでいない・UIを操作している・ギズモをドラッグ中なら何もしない
 	if (!showBones_ || state_.selectedBoneIndex < 0) return;
 	if (imguiManager_.WantCaptureMouse()) return;
-	if (boneGizmo_.IsUsing()) return;
+	if (poseEditor_.GetGizmo().IsUsing()) return;
 
 	//右ボタンを離した瞬間だけ判定する
 	if (!ImGui::IsMouseReleased(ImGuiMouseButton_Right)) return;
@@ -461,5 +411,5 @@ void Application::HandleGizmoToggleClick(void)
 	const ImGuiIO& io = ImGui::GetIO();
 	const float threshold = io.MouseDragThreshold;
 	if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] >= threshold * threshold) return;
-	boneGizmo_.ToggleOperation();
+	poseEditor_.GetGizmo().ToggleOperation();
 }

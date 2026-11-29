@@ -9,19 +9,18 @@
 #include "Camera/Camera.h"
 #include "Document/ModelDocument.h"
 #include "Edit/EditorState.h"
+#include "Edit/PoseEditController.h"
 
 #include "UI/ImGuiManager.h"
 #include "UI/MainMenuBar.h"
 #include "UI/TimeLineView.h"
 #include "UI/InspectorView.h"
+#include "UI/ControlsHelp.h"
 
 #include "Viewport/BonePicker.h"
 #include "Viewport/BoneGizmo.h"
 #include "Viewport/ViewportRenderer.h"
-#include "Edit/PoseEdit.h"
-#include "Animation/TwoBoneIK.h"
-#include "Edit/IKPinSet.h"
-#include "UI/ControlsHelp.h"
+
 /// <summary>
 /// アプリケーション全体
 /// 1フレームの流れ:入力 → UI → ポーズの更新 → 描画
@@ -52,9 +51,13 @@ private:
 	void HandleBonePicking(void);
 	//ボーンを選択中に右クリックしたら、ギズモの移動と回転を切り替える
 	void HandleGizmoToggleClick(void);
-	//UI(メニュー・タイムライン・インスペクター)を描画し、操作を反映する
+	//UI(メニュー・タイムライン・インスペクター・ギズモ)を順番に呼び出す
 	//戻り値:キーが変更されたか(ポーズを計算し直す必要があるか)
 	bool UpdateUI(float deltaTime);
+	//メニューで選ばれた操作(アニメーションの追加・書き出し)を実行する
+	void HandleMenu(const MenuResult& menu);
+	//今のクリップとブレンド先の中身がまだなら読み込む
+	void LoadClipsInUse(void);
 	//指定したクリップの中身がまだ読み込まれていなければ読み込む(遅延読み込み。読み込んだら姿勢を計算し直す)
 	void EnsureClipLoaded(int clipIndex);
 	//アニメーションからポーズを求め、スキニングまで行う
@@ -82,10 +85,8 @@ private:
 	ImGuiManager imguiManager_;
 	TimeLineView timelineView_;
 	InspectorView inspectorView_;
-	BoneGizmo boneGizmo_;
 	ViewportRenderer renderer_;	//3Dビューの描画
-	IKPinSet ikPins_;	//ピン留めしたIK
-	int pinnedClipIndex_ = -1;	//ピンを置いたときのクリップ(クリップが替わったらピンを外す)
+	PoseEditController poseEditor_;	//姿勢の編集(ギズモ・オートキー・IKのピン)
 	Camera camera_;
 
 	ModelDocument document_;	//編集しているモデル(スケルトン・メッシュ)と、その読み込み・書き出し
