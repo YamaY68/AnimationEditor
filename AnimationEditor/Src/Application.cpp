@@ -120,7 +120,7 @@ void Application::UpdateFrame(void)
 		HandleBonePicking();
 		HandleGizmoToggleClick();
 	}
-	Render();
+	Draw();
 
 	imguiManager_.EndFrame();
 	ScreenFlip();
@@ -309,7 +309,7 @@ void Application::UpdatePose(bool forceResample)
 // •`‰æ
 //=============================================================
 
-void Application::Render(void) const
+void Application::Draw(void) const
 {
 	//•`‰æ‚É•K—v‚È‚à‚Ì‚ğ“n‚µ‚ÄA3Dƒrƒ…[‚ğ•`‚­(•`‰æ‚Í ViewportRenderer ‚É”C‚¹‚é)
 	const ViewportScene scene{

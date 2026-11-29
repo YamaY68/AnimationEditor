@@ -60,7 +60,7 @@ private:
 	//アニメーションからポーズを求め、スキニングまで行う
 	void UpdatePose(bool forceResample);
 	//3Dの描画(グリッド・モデル・ボーン)
-	void Render(void)const;
+	void Draw(void)const;
 
 
 	//---------- 読み込み ----------
