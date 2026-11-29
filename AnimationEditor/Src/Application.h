@@ -17,7 +17,7 @@
 #include "UI/InspectorView.h"
 #include "UI/ControlsHelp.h"
 
-#include "Viewport/BonePicker.h"
+#include "Viewport/ViewportMouseInput.h"
 #include "Viewport/BoneGizmo.h"
 #include "Viewport/ViewportRenderer.h"
 
@@ -45,12 +45,6 @@ private:
 	void UpdateFrame(void);
 	//ショートカットキー(Undo/Redo、ボーン表示の切り替え)
 	void HandleShortcuts(void);
-	//カーソルが重なっているボーンを求める
-	void UpdateHoveredBone(void);
-	//ビューポートの左クリックで、ボーンを選択する(何もない所なら選択を外す)
-	void HandleBonePicking(void);
-	//ボーンを選択中に右クリックしたら、ギズモの移動と回転を切り替える
-	void HandleGizmoToggleClick(void);
 	//UI(メニュー・タイムライン・インスペクター・ギズモ)を順番に呼び出す
 	//戻り値:キーが変更されたか(ポーズを計算し直す必要があるか)
 	bool UpdateUI(float deltaTime);
@@ -87,6 +81,7 @@ private:
 	InspectorView inspectorView_;
 	ViewportRenderer renderer_;	//3Dビューの描画
 	PoseEditController poseEditor_;	//姿勢の編集(ギズモ・オートキー・IKのピン)
+	ViewportMouseInput viewportMouse_;	//3Dビューの上でのマウス操作(ボーンの選択・ギズモの切り替え)
 	Camera camera_;
 
 	ModelDocument document_;	//編集しているモデル(スケルトン・メッシュ)と、その読み込み・書き出し
@@ -97,6 +92,5 @@ private:
 	bool showHelp_ = false;	//操作方法の一覧を出しているか(Tabで切り替え)
 	PosePlayer posePlayer_;	//再生の状態から表示する姿勢を求める(姿勢とワールド行列を持つ)
 
-	int hoveredBoneIndex_ = -1;	//カーソルが重なっているボーン(-1:無し)
 	LONGLONG lastFrameTime_ = 0;	//前のフレームの時刻(マイクロ秒。GetNowHiPerformanceCountの値。0:まだ無い)
 };

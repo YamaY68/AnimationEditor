@@ -81,6 +81,9 @@
     <ClCompile Include="Src\UI\MainMenuBar.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="Src\Viewport\ViewportMouseInput.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
     <ClCompile Include="Src\Viewport\BonePicker.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
@@ -207,6 +210,9 @@
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="Src\UI\MainMenuBar.h">
+      <Filter>ヘッダー ファイル</Filter>
+    </ClInclude>
+    <ClInclude Include="Src\Viewport\ViewportMouseInput.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
     <ClInclude Include="Src\Viewport\BonePicker.h">

@@ -20,10 +20,6 @@ namespace
 	//---------- ライト ----------
 	constexpr VECTOR kFillLightDirection = { 0.0f, 0.5f, -1.0f };	//補助ライト(影になる側を少し明るくする)の向き
 
-	//---------- ボーンの選択 ----------
-	constexpr float kBonePickRadiusPx = 12.0f;	//クリックで関節を選べる距離(画面上のピクセル)
-	constexpr float kBoneLinePickRadiusPx = 6.0f;	//クリックでラインを選べる距離(画面上のピクセル)
-
 	//---------- その他 ----------
 	//1フレームの経過時間の上限(秒)
 	//(ブレークポイントで止めたときや、ウィンドウをドラッグしている間に時間が大きく飛ばないように)
@@ -116,9 +112,9 @@ void Application::UpdateFrame(void)
 	if (document_.IsLoaded())
 	{
 		UpdatePose(keyEdited);
-		UpdateHoveredBone();
-		HandleBonePicking();
-		HandleGizmoToggleClick();
+		//3Dビューの上でのマウス操作(ボーンの選択・ギズモの切り替え)
+		viewportMouse_.Update(document_.GetSkeleton(), posePlayer_.GetWorldMatrices(), state_,
+			poseEditor_.GetGizmo(), showBones_, imguiManager_.WantCaptureMouse());
 	}
 	Draw();
 
@@ -271,7 +267,7 @@ void Application::Draw(void) const
 		.meshLoaded = document_.HasMesh(),
 		.showBones = showBones_,
 		.selectedBone = state_.selectedBoneIndex,
-		.hoveredBone = hoveredBoneIndex_,
+		.hoveredBone = viewportMouse_.GetHoveredBone(),
 		.polePosition = poseEditor_.GetDisplayPolePosition(),
 	};
 	renderer_.Draw(scene);
@@ -366,50 +362,4 @@ void Application::ExportFbx(const std::string& filePath, bool allClips)
 	{
 		MessageBoxA(hWnd_, error.c_str(), "Export FBX", MB_OK | MB_ICONERROR);
 	}
-}
-
-void Application::UpdateHoveredBone(void)
-{
-	hoveredBoneIndex_ = -1;
-
-	//ボーンを表示していない・UIの上・ギズモの上では、ボーンに重なっていない扱いにする
-	if (!showBones_) return;
-	if (imguiManager_.WantCaptureMouse()) return;
-	if (poseEditor_.GetGizmo().IsHovered() || poseEditor_.GetGizmo().IsUsing()) return;
-
-	int mouseX, mouseY;
-	GetMousePoint(&mouseX, &mouseY);
-
-	hoveredBoneIndex_ = BonePicker::Pick(document_.GetSkeleton(), posePlayer_.GetWorldMatrices(),
-		static_cast<float>(mouseX), static_cast<float>(mouseY),
-		kBonePickRadiusPx, kBoneLinePickRadiusPx);
-}
-
-void Application::HandleBonePicking(void)
-{
-	//ボーンを表示していない・UIを操作している・ギズモの上・クリックしていないときは何もしない
-	if (!showBones_) return;
-	if (imguiManager_.WantCaptureMouse()) return;
-	if (poseEditor_.GetGizmo().IsHovered() || poseEditor_.GetGizmo().IsUsing()) return;
-	if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) return;
-
-	//カーソルが重なっているボーンを選ぶ(無ければ-1になり、選択が外れる)
-	state_.selectedBoneIndex = hoveredBoneIndex_;
-}
-
-void Application::HandleGizmoToggleClick(void)
-{
-	//ボーンを選んでいない・UIを操作している・ギズモをドラッグ中なら何もしない
-	if (!showBones_ || state_.selectedBoneIndex < 0) return;
-	if (imguiManager_.WantCaptureMouse()) return;
-	if (poseEditor_.GetGizmo().IsUsing()) return;
-
-	//右ボタンを離した瞬間だけ判定する
-	if (!ImGui::IsMouseReleased(ImGuiMouseButton_Right)) return;
-	//押してから離すまでにマウスが動いていたら、カメラの回転なので切り替えない
-	//(MouseDragMaxDistanceSqr:押している間に動いた最大距離の2乗)
-	const ImGuiIO& io = ImGui::GetIO();
-	const float threshold = io.MouseDragThreshold;
-	if (io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] >= threshold * threshold) return;
-	poseEditor_.GetGizmo().ToggleOperation();
 }
