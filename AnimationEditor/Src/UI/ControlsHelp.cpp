@@ -59,6 +59,11 @@ namespace
 		{ "Marker Drag",      U8("キーを移す(タイムライン)"),       "Move key (timeline)" },
 		{ "Marker R-Click",   U8("キーを消す(タイムライン)"),       "Delete key (timeline)" },
 	};
+	const Control kInput[] = {
+		{ "Ctrl+Click",   U8("スライダー・数値の欄に、数値を入力する"),   "Type a value into a slider / field" },
+		{ "Double Click", U8("数値の欄(ドラッグ)に、数値を入力する"),     "Type a value into a drag field" },
+		{ "Enter / Esc",  U8("入力を決定 / 取り消し"),                     "Confirm / cancel input" },
+	};
 	const Control kEdit[] = {
 		{ "Ctrl+Z",                U8("元に戻す"),   "Undo" },
 		{ "Ctrl+Y / Ctrl+Shift+Z", U8("やり直す"),   "Redo" },
@@ -77,6 +82,7 @@ namespace
 		{ U8("ギズモ"),         "Gizmo",     kGizmo,  IM_ARRAYSIZE(kGizmo) },
 		{ U8("IK"),             "IK",        kIK,     IM_ARRAYSIZE(kIK) },
 		{ U8("キーフレーム"),   "Keyframes", kKeys,   IM_ARRAYSIZE(kKeys) },
+		{ U8("数値の入力"),     "Input",     kInput,  IM_ARRAYSIZE(kInput) },
 		{ U8("編集"),           "Edit",      kEdit,   IM_ARRAYSIZE(kEdit) },
 		{ U8("ファイル"),       "File",      kFile,   IM_ARRAYSIZE(kFile) },
 		{ U8("ヘルプ"),         "Help",      kHelp,   IM_ARRAYSIZE(kHelp) },

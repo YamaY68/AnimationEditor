@@ -252,7 +252,7 @@ void InspectorView::DrawTransformEditor(Transform& trs, int boneIndex, const Ske
 
 	//スケール
 	float s[3] = { trs.scale_.x, trs.scale_.y, trs.scale_.z };
-	if (ImGui::DragFloat3("Scale", s, 0.01f, 0.01f, 10.0f))
+	if (ImGui::DragFloat3("Scale", s, 0.01f, 0.01f, 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
 	{
 		trs.scale_ = { s[0], s[1], s[2] };
 		OnPoseChanged(trs, boneIndex, skeleton, state, result);
@@ -331,7 +331,7 @@ void InspectorView::DrawKeyControls(const Transform& trs, int boneIndex, const S
 
 	//今の時刻の前後に修正0のキーを打ち、修正の影響範囲を限定する
 	ImGui::SetNextItemWidth(120.0f);
-	ImGui::DragFloat("##LimitRange", &limitRangeSec_, 0.01f, 0.01f, 5.0f, "+-%.2f sec");
+	ImGui::DragFloat("##LimitRange", &limitRangeSec_, 0.01f, 0.01f, 5.0f, "+-%.2f sec", ImGuiSliderFlags_AlwaysClamp);
 	ImGui::SameLine();
 	if (ImGui::Button("Limit Edit Range", ImVec2(-1, 0)))
 	{

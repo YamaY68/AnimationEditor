@@ -122,7 +122,7 @@ bool BezierCurveWidget::Draw(const char* id, BezierHandles& h, const Options& op
 	//---------- êîíl ----------
 	float values[4] = { h.x1, h.y1, h.x2, h.y2 };
 	ImGui::SetNextItemWidth(-1.0f);
-	if (ImGui::DragFloat4("##Values", values, 0.01f, vMin, vMax, "%.2f"))
+	if (ImGui::DragFloat4("##Values", values, 0.01f, vMin, vMax, "%.2f", ImGuiSliderFlags_AlwaysClamp))
 	{
 		h = { std::clamp(values[0], 0.0f, 1.0f), std::clamp(values[1], vMin, vMax),
 			std::clamp(values[2], 0.0f, 1.0f), std::clamp(values[3], vMin, vMax) };

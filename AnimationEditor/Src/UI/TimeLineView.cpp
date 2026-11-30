@@ -151,7 +151,7 @@ namespace
 
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(110.0f);
-		ImGui::SliderFloat("Speed", &playback.speed, kMinSpeed, kMaxSpeed, "%.2fx");
+		ImGui::SliderFloat("Speed", &playback.speed, kMinSpeed, kMaxSpeed, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::SameLine();
 		if (ImGui::Button("1.0x"))
 		{
@@ -203,7 +203,7 @@ namespace
 
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(150.0f);
-		ImGui::SliderFloat("Weight", &blend.weight, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Weight", &blend.weight, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 	}
 
 	/// <summary>
@@ -344,7 +344,7 @@ bool TimeLineView::DrawSpeedRangeControls(EditorState& state, AnimationClip& cli
 
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(110.0f);
-	ImGui::SliderFloat("##RangeSpeed", &rangeSpeed_, kMinRangeSpeed, kMaxRangeSpeed, "%.2fx");
+	ImGui::SliderFloat("##RangeSpeed", &rangeSpeed_, kMinRangeSpeed, kMaxRangeSpeed, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
 
 	//区間の長さが変わったあとの長さの目安
 	const float length = std::abs(out - in);
@@ -411,7 +411,7 @@ bool TimeLineView::DrawSeekBar(EditorState& state, AnimationClip& clip, const st
 	const float eps = EditorConst::kKeyTimeEpsilon;
 
 	ImGui::SetNextItemWidth(-1.0f);
-	ImGui::SliderFloat("##TimeSeek", &playback.time, 0.0f, (duration > 0.0f ? duration : 1.0f), "%.3f s");
+	ImGui::SliderFloat("##TimeSeek", &playback.time, 0.0f, (duration > 0.0f ? duration : 1.0f), "%.3f s", ImGuiSliderFlags_AlwaysClamp);
 
 	//シークバーの画面上の範囲
 	const ImVec2 barMin = ImGui::GetItemRectMin();
