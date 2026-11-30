@@ -55,6 +55,10 @@ private:
 	bool KeyChangedBones(const std::vector<int>& bones, const Pose& pose, const Skeleton& skeleton, EditorState& state);
 	//ピン留めした先端をIKで動かしたら、ピンもそこへ移す(ポールを動かしたら、ピンにポールを持たせる)
 	void MovePinWithGizmo(int gizmoBone);
+	//一緒に動いたボーン(IKの根元・中間、ピンで解き直したボーン)の編集の範囲を、選んでいるボーンにそろえる
+	//選んでいるボーンの前後のキーの時刻に、その時刻の今の修正分をキーとして残す(キーを打つ前に呼ぶ)
+	//(残さないと、キーが1つだけになり、修正がアニメーション全体にかかってしまうため)
+	void LimitToEditRange(const std::vector<int>& bones, int editedBone, EditorState& state)const;
 	//ドラッグが終わったらUndoの区切りを付け、姿勢を変えたら再生を止める
 	void FinishEdit(EditorState& state, bool poseEdited);
 

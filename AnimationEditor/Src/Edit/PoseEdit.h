@@ -14,4 +14,7 @@ namespace PoseEdit
 	/// </summary>
 	/// <returns>キーを打ったか</returns>
 	bool OnPoseChanged(const Transform& trs, int boneIndex, const Skeleton& skeleton, EditorState& state);
+
+	//今のドラッグで、まだUndoの履歴を積んでいなければ積む(ドラッグ1回につきUndoの履歴を1つにするため)
+	void RecordUndoOnce(EditorState& state);
 }

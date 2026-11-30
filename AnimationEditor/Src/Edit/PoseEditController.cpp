@@ -2,12 +2,15 @@
 #include<imgui.h>
 #include"PoseEdit.h"
 #include"../Animation/TwoBoneIK.h"
+#include"../Common/EditorConstants.h"
 
 bool PoseEditController::Update(const Skeleton& skeleton, const std::vector<DirectX::XMFLOAT4X4>& worldMatrices,
 	Pose& inOutPose, EditorState& state, int gizmoBone, bool poseEditedByInspector)
 {
 	//ギズモで動かしたボーンにキーを打つ(IKのときは、根元・中間・先端の3本が書き換わる)
+	//IKで一緒に動いた根元・中間は、選んでいるボーンと同じ範囲だけ直すようにしてから打つ
 	const std::vector<int> gizmoEdited = DrawGizmo(skeleton, worldMatrices, inOutPose, gizmoBone);
+	LimitToEditRange(gizmoEdited, state.selectedBoneIndex, state);
 	bool keyEdited = KeyChangedBones(gizmoEdited, inOutPose, skeleton, state);
 	if (!gizmoEdited.empty())
 	{
@@ -15,10 +18,13 @@ bool PoseEditController::Update(const Skeleton& skeleton, const std::vector<Dire
 	}
 
 	//姿勢をいじったら、ピン留めした先端がその場に残るように解き直し、書き換わったボーンにもキーを打つ
+	//(解き直したボーンも、選んでいるボーンと同じ範囲だけ直すようにしてから打つ)
 	const bool poseEdited = poseEditedByInspector || !gizmoEdited.empty();
 	if (poseEdited && !pins_.IsEmpty())
 	{
-		keyEdited |= KeyChangedBones(pins_.Apply(skeleton, inOutPose), inOutPose, skeleton, state);
+		const std::vector<int> pinnedBones = pins_.Apply(skeleton, inOutPose);
+		LimitToEditRange(pinnedBones, state.selectedBoneIndex, state);
+		keyEdited |= KeyChangedBones(pinnedBones, inOutPose, skeleton, state);
 	}
 
 	FinishEdit(state, poseEdited);
@@ -82,6 +88,41 @@ void PoseEditController::MovePinWithGizmo(int gizmoBone)
 	else
 	{
 		pins_.Set(gizmoBone, gizmo_.GetIKTargetPosition(), gizmo_.GetIKTargetRotation());
+	}
+}
+
+void PoseEditController::LimitToEditRange(const std::vector<int>& bones, int editedBone, EditorState& state) const
+{
+	//キーを打たない(オートキーOFF)ときは、範囲もそろえない
+	AnimationClip* clip = state.GetActiveClip();
+	if (!state.autoKey || clip == nullptr || editedBone < 0 || bones.empty()) return;
+
+	//選んでいるボーンの編集の範囲(今の時刻の前後のキー)
+	//どちらも無ければ、アニメーション全体を直しているので、そろえるものは無い
+	const float time = state.playback.time;
+	const std::optional<float> rangeStart = clip->FindPrevOffsetKeyTime(editedBone, time);
+	const std::optional<float> rangeEnd = clip->FindNextOffsetKeyTime(editedBone, time);
+	if (!rangeStart && !rangeEnd) return;
+
+	//クリップを書き換えるので、先にUndoの履歴を積む
+	PoseEdit::RecordUndoOnce(state);
+
+	const float eps = EditorConst::kKeyTimeEpsilon;
+	for (int bone : bones)
+	{
+		if (bone == editedBone) continue;
+
+		//範囲の端より内側に、そのボーンのキーがまだ無ければ、端に今の修正分を残す
+		if (rangeStart)
+		{
+			const std::optional<float> prev = clip->FindPrevOffsetKeyTime(bone, time);
+			if (!prev || *prev < *rangeStart - eps) clip->KeepOffsetAt(bone, *rangeStart);
+		}
+		if (rangeEnd)
+		{
+			const std::optional<float> next = clip->FindNextOffsetKeyTime(bone, time);
+			if (!next || *next > *rangeEnd + eps) clip->KeepOffsetAt(bone, *rangeEnd);
+		}
 	}
 }
 

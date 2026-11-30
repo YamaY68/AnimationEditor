@@ -179,6 +179,42 @@ void AnimationClip::SetZeroOffsetKey(int boneIndex, float time)
 	GetOrCreateOffsetTrack(boneIndex)->SetKeyframe(time, Transform{});
 }
 
+void AnimationClip::KeepOffsetAt(int boneIndex, float time)
+{
+	if (HasOffsetKey(boneIndex, time)) return;
+
+	//今の修正分(キーが無ければ修正なし)を、その時刻のキーにする
+	const BoneTrack* track = FindOffsetTrack(boneIndex);
+	const Transform offset = (track != nullptr) ? track->Sample(time, Transform{}) : Transform{};
+	GetOrCreateOffsetTrack(boneIndex)->SetKeyframe(time, offset);
+}
+
+std::optional<float> AnimationClip::FindPrevOffsetKeyTime(int boneIndex, float time) const
+{
+	const BoneTrack* track = FindOffsetTrack(boneIndex);
+	if (track == nullptr) return std::nullopt;
+
+	//移動・回転・スケールのキーは同じ時刻に打つので、回転のキーで探す
+	std::optional<float> found;
+	for (const auto& key : track->rotationTrack_.keys_)
+	{
+		if (key.time_ < time - EditorConst::kKeyTimeEpsilon) found = key.time_;	//時刻順に並んでいるので、最後に見つかったものが一番近い
+	}
+	return found;
+}
+
+std::optional<float> AnimationClip::FindNextOffsetKeyTime(int boneIndex, float time) const
+{
+	const BoneTrack* track = FindOffsetTrack(boneIndex);
+	if (track == nullptr) return std::nullopt;
+
+	for (const auto& key : track->rotationTrack_.keys_)
+	{
+		if (key.time_ > time + EditorConst::kKeyTimeEpsilon) return key.time_;	//時刻順に並んでいるので、最初に見つかったものが一番近い
+	}
+	return std::nullopt;
+}
+
 bool AnimationClip::GetOffsetInterpolation(int boneIndex, float time, InterpolationType& out) const
 {
 	const BoneTrack* track = FindOffsetTrack(boneIndex);

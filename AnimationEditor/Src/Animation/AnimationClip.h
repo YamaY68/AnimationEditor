@@ -1,6 +1,7 @@
 #pragma once
 #include<string>
 #include<vector>
+#include<optional>
 #include"AnimationTrack.h"
 #include"Skeleton.h"
 #include"Pose.h"
@@ -56,6 +57,13 @@ public:
 	bool RemoveOffsetKeys(int boneIndex, float time);
 	//修正0(元の動きのまま)のキーを打つ
 	void SetZeroOffsetKey(int boneIndex, float time);
+	//指定時刻の今の修正分を、そのままキーとして打つ(すでにキーがあれば何もしない)
+	//(あとで別の時刻にキーを打っても、この時刻より外の動きが変わらないようにするため)
+	void KeepOffsetAt(int boneIndex, float time);
+	//指定時刻より前で、一番近い修正分のキーの時刻(無ければ空)
+	std::optional<float> FindPrevOffsetKeyTime(int boneIndex, float time)const;
+	//指定時刻より後で、一番近い修正分のキーの時刻(無ければ空)
+	std::optional<float> FindNextOffsetKeyTime(int boneIndex, float time)const;
 	//修正分のキーの補間方法を取得する(キーが無ければfalse)
 	bool GetOffsetInterpolation(int boneIndex, float time, InterpolationType& out)const;
 	//修正分のキーの補間方法を設定する
