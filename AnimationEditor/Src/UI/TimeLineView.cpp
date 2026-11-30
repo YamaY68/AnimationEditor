@@ -22,6 +22,9 @@ namespace
 	constexpr float kMaxSpeed = 3.0f;							//再生速度の最大
 	constexpr float kMinRangeSpeed = 0.1f;						//区間の速度変更の倍率の最小
 	constexpr float kMaxRangeSpeed = 4.0f;						//区間の速度変更の倍率の最大
+	constexpr float kSpeedInputWidth = 130.0f;					//速度の入力欄の幅(-/+ボタンを含む)
+	constexpr float kSpeedStep = 0.1f;							//速度の入力欄の-/+ボタンで変わる量
+	constexpr float kSpeedStepFast = 0.5f;						//Ctrlを押しながら-/+ボタンを押したときに変わる量
 	constexpr ImU32 kSpeedRangeColor = IM_COL32(80, 160, 255, 70);	//シークバーに描く速度変更の区間の色
 
 	constexpr float kSpeedCurvePopupWidth = 260.0f;					//速度の曲線を編集するポップアップの幅
@@ -34,6 +37,18 @@ namespace
 		{ "Smooth",     { 0.42f, 0.0f, 0.58f, 1.0f } },		//遅い→速い→遅い
 		{ "SlowMiddle", { 0.1f, 0.5f, 0.9f, 0.5f } },		//速い→遅い→速い(真ん中だけスロー)
 	};
+
+	/// <summary>
+	/// 速度を数値で打ち込める欄(-/+ボタン付き)。範囲から外れた値は、範囲の端に収める
+	/// </summary>
+	/// <returns>値が変わったか</returns>
+	bool InputSpeed(const char* label, float& inOutSpeed, float minSpeed, float maxSpeed)
+	{
+		ImGui::SetNextItemWidth(kSpeedInputWidth);
+		if (!ImGui::InputFloat(label, &inOutSpeed, kSpeedStep, kSpeedStepFast, "%.2f")) return false;
+		inOutSpeed = std::clamp(inOutSpeed, minSpeed, maxSpeed);
+		return true;
+	}
 
 	/// <summary>
 	/// 修正分のキーの時刻を集める(昇順・重複なし)
@@ -150,8 +165,7 @@ namespace
 		ImGui::Checkbox("Loop", &playback.isLoop);
 
 		ImGui::SameLine();
-		ImGui::SetNextItemWidth(110.0f);
-		ImGui::SliderFloat("Speed", &playback.speed, kMinSpeed, kMaxSpeed, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
+		InputSpeed("Speed", playback.speed, kMinSpeed, kMaxSpeed);
 		ImGui::SameLine();
 		if (ImGui::Button("1.0x"))
 		{
@@ -343,8 +357,7 @@ bool TimeLineView::DrawSpeedRangeControls(EditorState& state, AnimationClip& cli
 	ImGui::Text("%.2f - %.2f s", std::min(in, out), std::max(in, out));
 
 	ImGui::SameLine();
-	ImGui::SetNextItemWidth(110.0f);
-	ImGui::SliderFloat("##RangeSpeed", &rangeSpeed_, kMinRangeSpeed, kMaxRangeSpeed, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
+	InputSpeed("x##RangeSpeed", rangeSpeed_, kMinRangeSpeed, kMaxRangeSpeed);
 
 	//区間の長さが変わったあとの長さの目安
 	const float length = std::abs(out - in);
