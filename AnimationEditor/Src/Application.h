@@ -19,6 +19,7 @@
 #include "UI/TimeLineView.h"
 #include "UI/InspectorView.h"
 #include "UI/ControlsHelp.h"
+#include "UI/NotifyPanel.h"        
 
 #include "Viewport/ViewportMouseInput.h"
 #include "Viewport/BoneGizmo.h"
@@ -76,17 +77,20 @@ private:
 
 	//---------- 書き出し ----------
 	//編集したアニメーションをFBXに書き出す(allClips:全クリップか、今のクリップだけか)
-	void ExportFbx(const std::string& filePath, bool allClips);
-
+	void ExportFbx(const std::string& filePath, bool allClips);// Application.h、ExportFbx の下
+	//全クリップの通知をJSONに書き出す
+	void ExportNotifies(const std::string& filePath);
 	HWND hWnd_ = nullptr;
 	int subLightHandle_ = -1;
 
 	ImGuiManager imguiManager_;
 	TimeLineView timelineView_;
 	InspectorView inspectorView_;
+	NotifyPanel notifyPanel_;
 	ViewportRenderer renderer_;	//3Dビューの描画
 	PoseEditController poseEditor_;	//姿勢の編集(ギズモ・オートキー・IKのピン)
 	ViewportMouseInput viewportMouse_;	//3Dビューの上でのマウス操作(ボーンの選択・ギズモの切り替え)
+
 	Camera camera_;
 
 	ModelDocument document_;	//編集しているモデル(スケルトン・メッシュ)と、その読み込み・書き出し

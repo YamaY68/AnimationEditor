@@ -5,7 +5,7 @@
 #include"AnimationTrack.h"
 #include"Skeleton.h"
 #include"Pose.h"
-
+#include"AnimNotify.h"
 /// <summary>
 /// アニメーション1本分
 ///
@@ -90,6 +90,7 @@ public:
 	float duration_ = 0.0f;					//長さ(秒)
 	std::vector<BoneTrack> boneTracks_;		//元の動き
 	std::vector<BoneTrack> offsetTracks_;	//修正分
+	std::vector<AnimNotify> notifies_;		//通知(当たり判定・足音など)  ← 追加
 	//---------- 遅延読み込み ----------
 //モデルのFBXに入っているアニメーションは、最初は名前と長さだけを読み、選ばれたときに中身を読む
 	bool isLoaded_ = true;		//元の動き(boneTracks_)を読み込み済みか

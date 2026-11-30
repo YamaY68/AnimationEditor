@@ -42,6 +42,19 @@ MenuResult MainMenuBar::Draw(HWND hWnd)
 					result.filePath = path;
 				}
 			}
+
+			ImGui::Separator();
+
+			//全クリップの通知(当たり判定・足音など)を、1つのJSONファイルに書き出す
+			if (ImGui::MenuItem("Export Notifies (.json)"))
+			{
+				std::string path = SaveJsonFileDialog(hWnd);
+				if (!path.empty())
+				{
+					result.action = MenuAction::ExportNotifies;
+					result.filePath = path;
+				}
+			}
 			ImGui::EndMenu();
 		}
 		ImGui::EndMainMenuBar();

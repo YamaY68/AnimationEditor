@@ -323,6 +323,13 @@ bool AnimationClip::ChangeRangeSpeed(float startTime, float endTime, float speed
 		for (auto& k : track.scaleTrack_.keys_)       k.time_ = oldToNew(k.time_);
 	}
 
+	//通知:開始と終了の時刻をずらす(当たり判定などが動きに付いていくように)
+	for (AnimNotify& notify : notifies_)
+	{
+		notify.startTime = std::clamp(oldToNew(notify.startTime), 0.0f, newDuration);
+		notify.endTime = std::clamp(oldToNew(notify.endTime), notify.startTime, newDuration);
+	}
+
 	duration_ = newDuration;
 	return true;
 }

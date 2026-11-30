@@ -25,6 +25,7 @@ private:
 		bool hasBase = false;				//元の動きと長さも保存しているか
 		std::vector<BoneTrack> boneTracks;	//元の動き(hasBaseのときだけ)
 		float duration = 0.0f;				//長さ(hasBaseのときだけ)
+		std::vector<AnimNotify> notifies;	//通知(軽いので毎回保存する)  ← 追加
 	};
 
 	//クリップの今の状態をスナップショットにする

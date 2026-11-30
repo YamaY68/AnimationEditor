@@ -67,3 +67,25 @@ inline std::string SaveFbxFileDialog(HWND hWnd)
     }
     return "";
 }
+
+/// <summary>
+/// 名前を付けて保存ダイアログを表示し、保存先のJSONファイルパスを返す(通知の書き出し用)
+/// </summary>
+inline std::string SaveJsonFileDialog(HWND hWnd)
+{
+    char fileName[MAX_PATH] = "Notifies.json";
+    OPENFILENAMEA ofn = {};
+    ofn.lStructSize = sizeof(OPENFILENAMEA);
+    ofn.hwndOwner = hWnd;
+    ofn.lpstrFilter = "JSON Files (*.json)\0*.json\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFile = fileName;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrDefExt = "json";
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+
+    if (GetSaveFileNameA(&ofn))
+    {
+        return std::string(fileName);
+    }
+    return "";
+}

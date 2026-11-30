@@ -10,7 +10,8 @@ enum class MenuAction
 	None,			//何も選ばれていない
 	AddAnimation,	//アニメーションFBXを追加する
 	ExportCurrentClip,	//今のクリップをFBXに書き出す
-	ExportAllClips		//全クリップをFBXに書き出す
+	ExportAllClips,		//全クリップをFBXに書き出す 
+	ExportNotifies		//全クリップの通知をJSONに書き出す
 };
 
 /// <summary>

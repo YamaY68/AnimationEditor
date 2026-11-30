@@ -1,5 +1,7 @@
 #include "Application.h"
 #include<imgui.h>
+#include "Document/NotifyExporter.h"
+
 namespace
 {
 	//---------- ウィンドウ ----------
@@ -170,6 +172,10 @@ bool Application::UpdateUI(float deltaTime)
 	const Skeleton& skeleton = document_.GetSkeleton();
 	Pose& pose = posePlayer_.GetPose();	//表示している姿勢(インスペクター・ギズモ・IKで書き換える)
 
+	// Application.cpp の UpdateUI、インスペクターの直前
+	//通知(当たり判定・足音など)の追加・編集
+	notifyPanel_.Draw(state_, imguiManager_.GetJapaneseFont());
+
 	//インスペクター(ボーンの選択・姿勢の数値の編集・キーの操作)
 	const InspectorResult inspector = inspectorView_.Draw(skeleton, pose, state_);
 
@@ -194,6 +200,10 @@ void Application::HandleMenu(const MenuResult& menu)
 	case MenuAction::ExportAllClips:
 		ExportFbx(menu.filePath, true);
 		break;
+	case MenuAction::ExportNotifies:
+		ExportNotifies(menu.filePath);
+		break;
+
 	case MenuAction::None:
 		break;
 	}
@@ -328,5 +338,22 @@ void Application::ExportFbx(const std::string& filePath, bool allClips)
 	else
 	{
 		MessageBoxA(hWnd_, error.c_str(), "Export FBX", MB_OK | MB_ICONERROR);
+	}
+}
+
+void Application::ExportNotifies(const std::string& filePath)
+{
+	if (filePath.empty()) return;
+
+	//書き出しは NotifyExporter に任せ、結果をメッセージで知らせる
+	std::string error;
+	if (NotifyExporter::Export(filePath, state_.clips, error))
+	{
+		const std::string message = "通知を書き出しました(" + std::to_string(state_.clips.size()) + "クリップ)\n" + filePath;
+		MessageBoxA(hWnd_, message.c_str(), "Export Notifies", MB_OK | MB_ICONINFORMATION);
+	}
+	else
+	{
+		MessageBoxA(hWnd_, error.c_str(), "Export Notifies", MB_OK | MB_ICONERROR);
 	}
 }

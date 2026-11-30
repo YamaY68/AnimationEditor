@@ -6,6 +6,7 @@ UndoStack::Snapshot UndoStack::MakeSnapshot(int clipIndex, const AnimationClip& 
 	Snapshot snap;
 	snap.clipIndex = clipIndex;
 	snap.offsetTracks = clip.offsetTracks_;
+	snap.notifies = clip.notifies_;
 	snap.hasBase = includeBase;
 	if (includeBase)
 	{
@@ -58,6 +59,7 @@ bool UndoStack::Restore(std::vector<Snapshot>& from, std::vector<Snapshot>& to,
 		if (snap.hasBase)
 		{
 			clip.boneTracks_ = std::move(snap.boneTracks);
+			clip.notifies_ = std::move(snap.notifies);
 			clip.duration_ = snap.duration;
 		}
 
