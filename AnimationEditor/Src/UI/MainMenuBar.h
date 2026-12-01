@@ -11,7 +11,9 @@ enum class MenuAction
 	AddAnimation,	//アニメーションFBXを追加する
 	ExportCurrentClip,	//今のクリップをFBXに書き出す
 	ExportAllClips,		//全クリップをFBXに書き出す 
-	ExportNotifies		//全クリップの通知をJSONに書き出す
+	ImportNotifies,			//JSONから通知を読み込む
+	ExportNotifiesCurrent,	//今のクリップの通知をJSONに書き出す
+	ExportNotifiesAll,		//全クリップの通知をJSONに書き出す
 };
 
 /// <summary>

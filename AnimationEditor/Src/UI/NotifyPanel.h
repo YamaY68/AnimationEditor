@@ -28,5 +28,11 @@ private:
 	static constexpr int kNameBufferSize = 64;	//名前の最大の長さ
 	char newName_[kNameBufferSize] = "None";	//次に追加する通知の名前
 	std::vector<AnimNotify>beforeEdit_;	//入力を始めたときの通知の一覧
+	//時刻の入力欄(showRate_なら%で表示・入力する)。値を変えたらtrue
+	bool InputTime(const char* label, float& inOutTime, float duration)const;
+	//時刻を表示用の文字列にする(秒か%か)
+	float ToDisplay(float time, float duration)const;
+	bool showRate_ = false;	//時刻をクリップの長さに対する割合(%)で表示するか
 };
+
 

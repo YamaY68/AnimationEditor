@@ -6,6 +6,7 @@ struct AnimNotify
 	std::string name;	//’Ê’m‚Ì–¼‘O
 	float startTime = 0.0f;
 	float endTime = 0.0f;
+	std::string arg;
 	//‹æŠÔ‚Ì’Ê’m‚©
 	bool IsRange(void)const { return endTime > startTime; }
 	/// <summary>

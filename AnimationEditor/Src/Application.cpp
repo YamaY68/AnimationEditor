@@ -200,8 +200,11 @@ void Application::HandleMenu(const MenuResult& menu)
 	case MenuAction::ExportAllClips:
 		ExportFbx(menu.filePath, true);
 		break;
-	case MenuAction::ExportNotifies:
-		ExportNotifies(menu.filePath);
+	case MenuAction::ExportNotifiesCurrent:
+		ExportNotifies(menu.filePath, false);
+		break;
+	case MenuAction::ExportNotifiesAll:
+		ExportNotifies(menu.filePath, true);
 		break;
 
 	case MenuAction::None:
@@ -341,15 +344,25 @@ void Application::ExportFbx(const std::string& filePath, bool allClips)
 	}
 }
 
-void Application::ExportNotifies(const std::string& filePath)
+void Application::ExportNotifies(const std::string& filePath, bool allClips)
 {
 	if (filePath.empty()) return;
 
+	//書き出すクリップ(今のクリップだけなら、それ1つだけの一覧を作る)
+	std::vector<AnimationClip> currentOnly;
+	if (!allClips)
+	{
+		const AnimationClip* clip = state_.GetActiveClip();
+		if (clip == nullptr) return;
+		currentOnly.push_back(*clip);
+	}
+	const std::vector<AnimationClip>& clips = allClips ? state_.clips : currentOnly;
+
 	//書き出しは NotifyExporter に任せ、結果をメッセージで知らせる
 	std::string error;
-	if (NotifyExporter::Export(filePath, state_.clips, error))
+	if (NotifyExporter::Export(filePath, clips, error))
 	{
-		const std::string message = "通知を書き出しました(" + std::to_string(state_.clips.size()) + "クリップ)\n" + filePath;
+		const std::string message = "通知を書き出しました(" + std::to_string(clips.size()) + "クリップ)\n" + filePath;
 		MessageBoxA(hWnd_, message.c_str(), "Export Notifies", MB_OK | MB_ICONINFORMATION);
 	}
 	else

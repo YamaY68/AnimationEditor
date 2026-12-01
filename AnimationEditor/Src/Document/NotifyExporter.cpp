@@ -45,20 +45,29 @@ namespace
 		return text;
 	}
 
+	//時刻を、クリップの長さに対する割合(0～1)にする(長さが0のクリップは0)
+	float ToRate(float time, float duration)
+	{
+		return (duration > 0.0f) ? time / duration : 0.0f;
+	}
+
 	//---------- 各部分 ----------
 
-	//通知1つ分
-	std::string NotifyToJson(const AnimNotify& notify)
+	//通知1つ分(秒と、クリップの長さに対する割合の両方を書く)
+	std::string NotifyToJson(const AnimNotify& notify, float duration)
 	{
-		std::string json = "{ \"name\": " + Quote(notify.name);
+		std::string json = "{ \"name\": " + Quote(notify.name) + ", \"arg\": " + Quote(notify.arg);
 		if (notify.IsRange())
 		{
 			json += ", \"type\": \"range\", \"start\": " + Number(notify.startTime)
-				+ ", \"end\": " + Number(notify.endTime);
+				+ ", \"end\": " + Number(notify.endTime)
+				+ ", \"startRate\": " + Number(ToRate(notify.startTime, duration))
+				+ ", \"endRate\": " + Number(ToRate(notify.endTime, duration));
 		}
 		else
 		{
-			json += ", \"type\": \"instant\", \"time\": " + Number(notify.startTime);
+			json += ", \"type\": \"instant\", \"time\": " + Number(notify.startTime)
+				+ ", \"timeRate\": " + Number(ToRate(notify.startTime, duration));
 		}
 		return json + " }";
 	}
@@ -77,7 +86,7 @@ namespace
 		for (size_t i = 0; i < notifies.size(); ++i)
 		{
 			json += (i == 0) ? "\n" : ",\n";
-			json += "        " + NotifyToJson(notifies[i]);
+			json += "        " + NotifyToJson(notifies[i], clip.duration_);
 		}
 		json += notifies.empty() ? "]\n" : "\n      ]\n";
 		return json + "    }";

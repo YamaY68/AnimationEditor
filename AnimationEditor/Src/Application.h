@@ -78,8 +78,8 @@ private:
 	//---------- 書き出し ----------
 	//編集したアニメーションをFBXに書き出す(allClips:全クリップか、今のクリップだけか)
 	void ExportFbx(const std::string& filePath, bool allClips);// Application.h、ExportFbx の下
-	//全クリップの通知をJSONに書き出す
-	void ExportNotifies(const std::string& filePath);
+	//通知をJSONに書き出す(allClips:全クリップか、今のクリップだけか)
+	void ExportNotifies(const std::string& filePath, bool allClips);
 	HWND hWnd_ = nullptr;
 	int subLightHandle_ = -1;
 

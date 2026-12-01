@@ -12,7 +12,7 @@ namespace
 	constexpr float kTimeColumnWidth = 60.0f;	//時刻の列の幅
 	constexpr float kNewRangeLength = 0.2f;		//「Add Range」で追加する区間の長さ(秒)
 	constexpr ImU32 kActiveRowColor = IM_COL32(200, 120, 40, 110);	//今の時刻に起きている通知の行の色
-
+	constexpr float kArgColumnWidth = 100.0f;	//引数の列の幅
 	//名前の入力欄(std::stringは直接編集できないので、一度char配列に写して編集する)
 	//戻り値:名前を変更したか
 	template<int N>
@@ -80,7 +80,9 @@ void NotifyPanel::DrawToolbar(AnimationClip& clip, EditorState& state, ImFont* j
 			[](const AnimNotify& a, const AnimNotify& b) { return a.startTime < b.startTime; });
 	}
 	ImGui::SameLine();
-	ImGui::TextDisabled("Now %.3fs", now);
+	ImGui::Checkbox("Percent", &showRate_);
+	ImGui::SameLine();
+	ImGui::TextDisabled(showRate_ ? "Now %.2f%%" : "Now %.3fs", ToDisplay(now, clip.duration_));
 }
 
 void NotifyPanel::DrawNotifyTable(AnimationClip& clip, EditorState& state, ImFont* japaneseFont)
@@ -93,15 +95,15 @@ void NotifyPanel::DrawNotifyTable(AnimationClip& clip, EditorState& state, ImFon
 
 	constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV
 		| ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit;
-	if (!ImGui::BeginTable("NotifyTable", 4, kFlags)) return;
+	if (!ImGui::BeginTable("NotifyTable", 5 ,kFlags)) return;
 
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, kNameColumnWidth);
+	ImGui::TableSetupColumn("Arg", ImGuiTableColumnFlags_WidthFixed, kArgColumnWidth);   // ← 追加
 	ImGui::TableSetupColumn("Start", ImGuiTableColumnFlags_WidthFixed, kTimeColumnWidth);
 	ImGui::TableSetupColumn("End", ImGuiTableColumnFlags_WidthFixed, kTimeColumnWidth);
 	ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
 	ImGui::TableHeadersRow();
-
 	//削除は表を描き終えてから行う(描いている途中に配列を縮めないため)
 	int removeIndex = -1;
 	for (int i = 0; i < static_cast<int>(clip.notifies_.size()); ++i)
@@ -141,15 +143,22 @@ bool NotifyPanel::DrawNotifyRow(int index, AnimationClip& clip, EditorState& sta
 	if (japaneseFont != nullptr) ImGui::PopFont();
 	TrackUndo(clip, state);
 
+	//引数(名前と同じく、char配列に写して編集する)
+	ImGui::TableNextColumn();
+	char argBuffer[kNameBufferSize];
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	InputName("##Arg", argBuffer, notify.arg);
+	TrackUndo(clip, state);
+
 	//開始・終了の時刻
 	ImGui::TableNextColumn();
 	ImGui::SetNextItemWidth(-FLT_MIN);
-	ImGui::InputFloat("##Start", &notify.startTime, 0.0f, 0.0f, "%.3f");
+	InputTime("##Start", notify.startTime, clip.duration_);
 	TrackUndo(clip, state);
 
 	ImGui::TableNextColumn();
 	ImGui::SetNextItemWidth(-FLT_MIN);
-	ImGui::InputFloat("##End", &notify.endTime, 0.0f, 0.0f, "%.3f");
+	InputTime("##End", notify.endTime, clip.duration_);
 	TrackUndo(clip, state);
 
 	//ボタン:今の時刻を開始/終了にする・その時刻へ移動する・削除する
@@ -210,4 +219,25 @@ void NotifyPanel::ClampTimes(AnimNotify& notify, float duration)
 	if (ImGui::IsAnyItemActive()) return;
 	notify.startTime = std::clamp(notify.startTime, 0.0f, duration);
 	notify.endTime = std::clamp(notify.endTime, notify.startTime, duration);
+}
+
+bool NotifyPanel::InputTime(const char* label, float& inOutTime, float duration) const
+{
+	//秒のときは、そのまま編集する
+	if (!showRate_ || duration <= 0.0f)
+	{
+		return ImGui::InputFloat(label, &inOutTime, 0.0f, 0.0f, "%.3f");
+	}
+
+	//%のときは、%に直して編集し、秒に戻す
+	float percent = inOutTime / duration * 100.0f;
+	if (!ImGui::InputFloat(label, &percent, 0.0f, 0.0f, "%.2f")) return false;
+	inOutTime = percent / 100.0f * duration;
+	return true;
+}
+
+float NotifyPanel::ToDisplay(float time, float duration) const
+{
+	if (!showRate_ || duration <= 0.0f) return time;
+	return time / duration * 100.0f;
 }
