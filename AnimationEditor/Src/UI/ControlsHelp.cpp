@@ -74,6 +74,7 @@ namespace
 	};
 	const Control kHelp[] = {
 		{ "Tab",        U8("この操作説明の表示 / 非表示"),   "Show / hide this help" },
+		{ "Esc",        U8("終了(確認が出る)"),              "Quit (asks first)" },
 	};
 
 	const Section kSections[] = {

@@ -19,7 +19,8 @@
 #include "UI/TimeLineView.h"
 #include "UI/InspectorView.h"
 #include "UI/ControlsHelp.h"
-#include "UI/NotifyPanel.h"        
+#include "UI/NotifyPanel.h"
+#include "UI/QuitConfirmDialog.h"        
 
 #include "Viewport/ViewportMouseInput.h"
 #include "Viewport/BoneGizmo.h"
@@ -37,7 +38,7 @@ public:
 
 	//DxLib・ImGuiを初期化し、初期モデルを読み込む
 	bool Init(void);
-	//メインループ(ウィンドウが閉じられるかESCが押されるまで)
+	//メインループ(終了の確認で「終了する」が選ばれるまで)
 	void Run(void);
 	//後片付け
 	void Release(void);
@@ -87,6 +88,8 @@ private:
 	TimeLineView timelineView_;
 	InspectorView inspectorView_;
 	NotifyPanel notifyPanel_;
+	QuitConfirmDialog quitDialog_;	//終了の確認(ESC・ウィンドウの×)
+	bool quitRequested_ = false;	//終了の確認で「終了する」が選ばれたか
 	ViewportRenderer renderer_;	//3Dビューの描画
 	PoseEditController poseEditor_;	//姿勢の編集(ギズモ・オートキー・IKのピン)
 	ViewportMouseInput viewportMouse_;	//3Dビューの上でのマウス操作(ボーンの選択・ギズモの切り替え)

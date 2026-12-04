@@ -36,6 +36,7 @@ bool Application::Init(void)
 	if (DxLib_Init() == -1) return false;
 
 	SetDragFileValidFlag(TRUE);	//ファイルのドラッグ＆ドロップを受け付ける
+	SetWindowUserCloseEnableFlag(FALSE);	//ウィンドウの×で、すぐに閉じない(終了の確認を出すため)
 	SetDrawScreen(DX_SCREEN_BACK);
 	SetUseZBuffer3D(TRUE);
 	SetWriteZBuffer3D(TRUE);
@@ -63,7 +64,8 @@ bool Application::Init(void)
 
 void Application::Run(void)
 {
-	while (ProcessMessage() == 0 && CheckHitKey(KEY_INPUT_ESCAPE) == 0)
+	//ESCやウィンドウの×では、すぐに終了せず確認を出す(HandleShortcuts)
+	while (ProcessMessage() == 0 && !quitRequested_)
 	{
 		UpdateFrame();
 	}
@@ -138,6 +140,13 @@ void Application::HandleShortcuts(void)
 	//元に戻す・やり直す
 	if (commands.undo)      UndoOrRedo(false);
 	else if (commands.redo) UndoOrRedo(true);
+
+	//ESC・ウィンドウの×:すぐに終了せず、確認を出す
+	//(GetWindowUserCloseFlagの引数TRUE:読んだら「×が押された」状態を戻す)
+	if (commands.requestQuit || GetWindowUserCloseFlag(TRUE))
+	{
+		quitDialog_.Open();
+	}
 }
 
 void Application::UndoOrRedo(bool redo)
@@ -158,6 +167,11 @@ bool Application::UpdateUI(float deltaTime)
 	//メニュー(選ばれた操作を実行する)と操作説明
 	HandleMenu(MainMenuBar::Draw(hWnd_));
 	ControlsHelp::Draw(showHelp_, imguiManager_.GetJapaneseFont());
+	//終了の確認(「終了する」が選ばれたら、このフレームの最後でメインループを抜ける)
+	if (quitDialog_.Draw(imguiManager_.GetJapaneseFont()))
+	{
+		quitRequested_ = true;
+	}
 
 	//タイムライン(再生時刻が進む。キーを移したり消したりしたらtrue)
 	const bool timelineKeyEdited = timelineView_.Draw(state_, deltaTime);

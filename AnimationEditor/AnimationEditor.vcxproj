@@ -145,6 +145,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
   <ItemGroup>
     <ClCompile Include="Src\Document\NotifyExporter.cpp" />
     <ClCompile Include="Src\UI\NotifyPanel.cpp" />
+    <ClCompile Include="Src\UI\QuitConfirmDialog.cpp" />
     <ClCompile Include="Src\UI\ControlsHelp.cpp" />
     <ClCompile Include="Src\UI\BezierCurveWidget.cpp" />
     <ClCompile Include="Src\Fbx\FbxAnimationExporter.cpp" />
@@ -186,6 +187,7 @@ xcopy /Y /D "$(ProjectDir)Library\FBXSDK\2020.3.11\lib\x64\release\libfbxsdk.dll
   <ItemGroup>
     <ClInclude Include="Src\Document\NotifyExporter.h" />
     <ClInclude Include="Src\UI\NotifyPanel.h" />
+    <ClInclude Include="Src\UI\QuitConfirmDialog.h" />
     <ClInclude Include="Src\Animation\AnimNotify.h" />
     <ClInclude Include="Src\UI\ControlsHelp.h" />
     <ClInclude Include="Src\UI\BezierCurveWidget.h" />

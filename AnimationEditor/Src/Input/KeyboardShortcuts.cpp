@@ -17,6 +17,8 @@ ShortcutCommands KeyboardShortcuts::Read(bool gizmoDragging)
 	//文字入力中は、キーを文字として使うのでショートカットにしない
 	const ImGuiIO& io = ImGui::GetIO();
 	if (io.WantTextInput) return commands;
+	//ダイアログ(終了の確認など)を開いている間は、キーはダイアログが使う
+	if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) return commands;
 
 	if (!io.KeyCtrl)
 	{
@@ -24,6 +26,7 @@ ShortcutCommands KeyboardShortcuts::Read(bool gizmoDragging)
 		commands.toggleHelp = IsPressedOnce(ImGuiKey_Tab);
 		commands.toggleBones = IsPressedOnce(ImGuiKey_B);
 		commands.togglePin = IsPressedOnce(ImGuiKey_P);
+		commands.requestQuit = IsPressedOnce(ImGuiKey_Escape);
 
 		//ギズモの切り替え(ドラッグ中は切り替えない)
 		if (!gizmoDragging)
