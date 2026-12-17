@@ -1,6 +1,7 @@
 #include "Application.h"
 #include<imgui.h>
 #include "Document/NotifyExporter.h"
+#include "Document/NotifyImporter.h"
 
 namespace
 {
@@ -220,6 +221,9 @@ void Application::HandleMenu(const MenuResult& menu)
 	case MenuAction::ExportNotifiesAll:
 		ExportNotifies(menu.filePath, true);
 		break;
+	case MenuAction::ImportNotifies:
+		ImportNotifies(menu.filePath);
+		break;
 
 	case MenuAction::None:
 		break;
@@ -383,4 +387,32 @@ void Application::ExportNotifies(const std::string& filePath, bool allClips)
 	{
 		MessageBoxA(hWnd_, error.c_str(), "Export Notifies", MB_OK | MB_ICONERROR);
 	}
+}
+
+void Application::ImportNotifies(const std::string& filePath)
+{
+	if (filePath.empty()) return;
+
+	//読み込みは NotifyImporter に任せ、結果をメッセージで知らせる
+	int appliedClips = 0;
+	std::vector<std::string> skippedNames;
+	std::string error;
+	if (!NotifyImporter::Import(filePath, state_, appliedClips, skippedNames, error))
+	{
+		MessageBoxA(hWnd_, error.c_str(), "Import Notifies", MB_OK | MB_ICONERROR);
+		return;
+	}
+
+	std::string message = "通知を読み込みました(" + std::to_string(appliedClips) + "クリップ)\n" + filePath;
+	if (!skippedNames.empty())
+	{
+		//同じ名前のクリップが無かったものを知らせる
+		message += "\n\n同じ名前のクリップが無いため、読み込まなかったもの:";
+		for (const std::string& name : skippedNames)
+		{
+			message += "\n  " + name;
+		}
+	}
+	MessageBoxA(hWnd_, message.c_str(), "Import Notifies",
+		MB_OK | (skippedNames.empty() ? MB_ICONINFORMATION : MB_ICONWARNING));
 }

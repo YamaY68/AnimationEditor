@@ -56,10 +56,10 @@ bool UndoStack::Restore(std::vector<Snapshot>& from, std::vector<Snapshot>& to,
 		//¡‚Ìó‘Ô‚ğ”½‘Î‘¤‚Ì—š—ğ‚ÖÏ‚ñ‚Å‚©‚ç•œŒ³(Œ³‚Ì“®‚«‚à•Û‘¶‚µ‚Ä‚¢‚½—š—ğ‚È‚çAŒ³‚Ì“®‚«‚àÏ‚Ş)
 		to.push_back(MakeSnapshot(snap.clipIndex, clip, snap.hasBase));
 		clip.offsetTracks_ = std::move(snap.offsetTracks);
+		clip.notifies_ = std::move(snap.notifies);	//’Ê’m‚Í–ˆ‰ñ•Û‘¶‚µ‚Ä‚¢‚é‚Ì‚ÅA–ˆ‰ñ–ß‚·
 		if (snap.hasBase)
 		{
 			clip.boneTracks_ = std::move(snap.boneTracks);
-			clip.notifies_ = std::move(snap.notifies);
 			clip.duration_ = snap.duration;
 		}
 
