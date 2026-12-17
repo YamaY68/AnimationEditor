@@ -45,6 +45,16 @@ MenuResult MainMenuBar::Draw(HWND hWnd)
 
 			ImGui::Separator();
 
+			//JSONファイルから通知を読み込む(同じ名前のクリップの通知を置き換える)
+			if (ImGui::MenuItem("Import Notifies (.json)"))
+			{
+				std::string path = OpenJsonFileDialog(hWnd);
+				if (!path.empty())
+				{
+					result.action = MenuAction::ImportNotifies;
+					result.filePath = path;
+				}
+			}
 			if (ImGui::MenuItem("Export Notifies (Current Clip)"))
 			{
 				std::string path = SaveJsonFileDialog(hWnd);

@@ -80,6 +80,8 @@ private:
 	void ExportFbx(const std::string& filePath, bool allClips);// Application.h、ExportFbx の下
 	//通知をJSONに書き出す(allClips:全クリップか、今のクリップだけか)
 	void ExportNotifies(const std::string& filePath, bool allClips);
+	//JSONファイルから通知を読み込む(同じ名前のクリップの通知を置き換える)
+	void ImportNotifies(const std::string& filePath);
 	HWND hWnd_ = nullptr;
 	int subLightHandle_ = -1;
 
